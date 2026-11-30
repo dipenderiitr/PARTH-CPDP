@@ -339,6 +339,40 @@ The main stages of PARTH are:
 
 ## RQ2: Contribution of PARTH Components
 
+### Evaluation Protocol and Original Classifier
+
+The RQ2 experiments use the same 24 target projects from JIRA, Kamei, AEEEM, and PROMISE under the within-family, leave-one-project-out cross-project defect prediction protocol. The manuscript specifies 30 runs per target, with target defect labels reserved for final evaluation. For the original seven ablations, one component is removed or replaced while the remainder of the PARTH pipeline is retained.
+
+**Gradient Boosting (GB) is the original and default PARTH classifier.** Accordingly, **`PARTH`** always denotes the complete PARTH representation, its project-, class-, and confidence-aware training weights, and the original scikit-learn `GradientBoostingClassifier` (100 estimators; decision threshold 0.5). **`PARTH-RF`** and **`PARTH-LR`** are *additional controlled variants*: they retain the PARTH representation and weighting strategy but replace GB with Random Forest (RF) or Logistic Regression (LR). They are not replacements for the original GB-based PARTH method. Likewise, `Pooled-GB` and `Project-Class-Balanced-GB` are GB-based comparison controls, not the full PARTH method.
+
+### Experimental Configurations
+
+**Original component ablations (the seven variants shown in manuscript Figure 2):**
+
+| Variant | Isolated intervention |
+|---|---|
+| w/o Context | Replace each project's local contexts with a single context. |
+| w/o Project Mass | Remove the equal-project contribution mechanism from source-context transport mass allocation. |
+| Balanced OT | Require full transport mass, instead of the original partial-transport setting. |
+| w/o Reciprocal | Use one-sided source-to-target relation selection rather than reciprocal matching. |
+| w/o Alignment | Disable confidence-guided barycentric alignment. |
+| w/o Hypergraph | Classify using aligned features without hypergraph propagation. |
+| w/o Weighting | Replace the complete project-, class-, and confidence-aware training weights with uniform instance weights. |
+
+**Additional factorial weighting controls:** The eight configurations of a three-factor (`2^3`) design comprise full PARTH (project + class + confidence), uniform weighting, Project Weight Only, Class Weight Only, Confidence Weight Only, Project + Class Weight, Project + Confidence Weight, and Class + Confidence Weight. These variants retain the original GB classifier and the remainder of the PARTH pipeline. Here, *project weighting* refers to the classifier's instance weights and must not be confused with *project-aware transport mass* in the separate `w/o Project Mass` ablation.
+
+**Additional representation controls:** Local-only Hypergraph, Cross-domain-only Hypergraph, k-NN Graph, Centroid Augmentation, and First-order Propagation evaluate simpler ways of using source/target structure or features. First-order propagation changes the propagation depth, rather than replacing the classifier. All five retain the original GB classifier.
+
+**Classifier-controlled comparisons:** The representation/training setting is evaluated separately under GB, RF, and LR.
+
+| Representation and training-weight control | Gradient Boosting (GB) | Random Forest (RF) | Logistic Regression (LR) |
+|---|---|---|---|
+| Pooled preprocessed features; uniform weights | `Pooled-GB` | `Pooled-RF` | `Pooled-LR` |
+| Pooled preprocessed features; project/class-balanced weights | `Project-Class-Balanced-GB` | `Project-Class-Balanced-RF` | `Project-Class-Balanced-LR` |
+| Complete PARTH representation and source weights | **`PARTH` (original classifier)** | `PARTH-RF` (control) | `PARTH-LR` (control) |
+
+These comparisons isolate the effect of the PARTH representation and weighting strategy from the choice of downstream classifier. Results are interpreted as aggregate descriptive comparisons, rather than claims of significance without paired run-level inference.
+
 ### Average Performance
 
 | Variant | AUC | MCC | G-Mean |
@@ -370,6 +404,18 @@ The main stages of PARTH are:
 | Project-Class-Balanced-GB | 0.74 | 0.24 | 0.59 |
 | Project-Class-Balanced-LR | 0.74 | 0.23 | 0.58 |
 | Project-Class-Balanced-RF | 0.75 | 0.24 | 0.59 |
+
+### Interpretation of the Controlled Experiments
+
+**Original component ablations.** The seven original ablations all have lower mean AUC, MCC, and G-Mean than the complete PARTH framework. Removing local contexts has the largest overall reduction among these seven ablations (approximately 0.048 AUC, 0.076 MCC, and 0.103 G-Mean); removing reciprocal assessment decreases the same measures by approximately 0.039, 0.054, and 0.059. These are absolute differences between aggregate means, not relative percentage changes.
+
+**Granular weighting.** The complete project + class + confidence weighting configuration achieves mean AUC/MCC/G-Mean of approximately **0.776/0.295/0.661**, compared with **0.745/0.259/0.626** under uniform weights. Each weighting factor has a positive average main effect over the factorial configurations. The full combination also has the highest average performance among the eight combinations. These descriptive results support retaining the three mechanisms, without requiring that each factor be advantageous for every individual project or proving positive statistical interactions.
+
+**Relational representation.** The complete PARTH hypergraph achieves approximately **0.776/0.295/0.661**, versus **0.762/0.284/0.634** for first-order propagation, the strongest of the five tested simpler representation controls on the three aggregate measures. Comparisons with local-only and cross-domain-only hypergraphs, a k-NN graph, and centroid augmentation further support combining local and cross-project relationships. The outcome does not imply universal superiority over all graph constructions or at every individual target.
+
+**Classifier controls.** With the original **GB** classifier, full PARTH achieves approximately **0.776/0.295/0.661**; the project/class-balanced pooled GB control achieves **0.745/0.244/0.589**, and the uniform-weight pooled GB control achieves **0.724/0.211/0.544**. Corresponding comparisons under RF and LR also favor the PARTH-based configuration on average. **PARTH-RF** (approximately **0.773/0.292/0.658**) and **PARTH-LR** (approximately **0.765/0.280/0.652**) are robustness controls; neither changes the original PARTH classifier from GB. Some target-specific exceptions occur, so these comparisons should not be interpreted as uniform target-level wins.
+
+*Numerical precision:* The 24-project averages are calculated from the underlying workbook values before rounding. Individual target scores and displayed aggregate values below are rounded **independently to two decimal places**. Thus, a tie at displayed precision (e.g., the G-Mean of PARTH and PARTH-RF, both shown as 0.66) does not imply that their full-precision averages are equal.
 
 ### Target-Level AUC Results
 
@@ -460,3 +506,12 @@ The main stages of PARTH are:
 | Xalan-2.7 | 0.61 | 0.52 | 0.58 | 0.58 | 0.57 | 0.57 | 0.58 | 0.59 | 0.58 | 0.61 | 0.59 | 0.60 | 0.59 | 0.61 | 0.61 | 0.63 | 0.57 | **0.64** | 0.60 | 0.62 | 0.63 | 0.52 | 0.56 | 0.55 | 0.58 | 0.59 | 0.60 |
 | Xerces-1.4 | **0.48** | 0.36 | 0.44 | 0.44 | 0.43 | 0.44 | 0.44 | 0.45 | 0.45 | 0.44 | **0.48** | 0.45 | **0.48** | 0.47 | 0.46 | 0.40 | 0.45 | 0.46 | 0.41 | **0.48** | 0.44 | 0.39 | 0.40 | 0.32 | 0.46 | 0.47 | 0.42 |
 | **Average** | **0.66** | 0.56 | 0.62 | 0.62 | 0.60 | 0.62 | 0.62 | 0.63 | 0.64 | 0.64 | 0.64 | 0.65 | 0.65 | 0.65 | 0.63 | 0.63 | 0.63 | 0.63 | 0.63 | 0.65 | **0.66** | 0.54 | 0.54 | 0.54 | 0.59 | 0.58 | 0.59 |
+
+### Reproducibility and Interpretation Notes
+
+- **Primary implementation:** Original PARTH = complete project-aware reciprocal partial transport, alignment, hypergraph propagation, source-instance weighting, and **Gradient Boosting (GB)**. RF and LR are classifier substitution experiments only.
+- **Experimental scope:** 24 target projects; 27 RQ2 configurations in total, including full PARTH, the seven original ablations, six additional intermediate weighting combinations, five representation controls, and eight additional classifier controls. The `w/o Weighting` configuration supplies the uniform-weight corner of the factorial design, and full PARTH supplies the three-factor corner.
+- **Reported evidence:** The tables below present 24 target-specific means and the aggregate means for AUC, MCC, and G-Mean. The primary numerical source is `PARTH-RQ2-Revised-Results.xlsx`.
+- **Run-level audit:** The summary workbook and this README excerpt do not independently document the 30 individual repetition records, solver feasibility diagnostics, standard deviations, or paired uncertainty intervals. Those should be retained with the execution manifest and run-level artifacts and verified before making reproducibility or statistical-significance claims.
+- **Scope of inference:** Differences are descriptive aggregates unless accompanied by separately verified statistical analyses. Report project-level exceptions and avoid claiming that every ablation or classifier alternative loses on every target.
+
