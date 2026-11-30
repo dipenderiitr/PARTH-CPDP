@@ -509,7 +509,7 @@ These comparisons evaluate classifier dependence while preserving the complete G
 
 - **Primary implementation:** Original PARTH = complete project-aware reciprocal partial transport, alignment, hypergraph propagation, source-instance weighting, and **Gradient Boosting (GB)**. RF and LR are classifier substitution experiments only.
 - **Experimental scope:** 24 target projects; 25 RQ2 configurations in total, including full PARTH, the seven original ablations, six additional intermediate weighting combinations, five representation controls, and six additional RF/LR classifier controls. The `w/o Weighting` configuration supplies the uniform-weight corner of the factorial design, and full PARTH supplies the three-factor corner.
-- **Reported evidence:** The tables above present 24 target-specific means and the aggregate means for AUC, MCC, and G-Mean. The primary numerical source is `PARTH-RQ2-Revised-Results.xlsx`.
+- **Reported evidence:** The tables above present 24 target-specific means and the aggregate means for AUC, MCC, and G-Mean.
 - **Run-level audit:** The summary workbook and this README excerpt do not independently document the 30 individual repetition records, solver feasibility diagnostics, standard deviations, or paired uncertainty intervals. Those should be retained with the execution manifest and run-level artifacts and verified before making reproducibility or statistical-significance claims.
 - **Scope of inference:** Differences are descriptive aggregates unless accompanied by separately verified statistical analyses. Report project-level exceptions and avoid claiming that every ablation or classifier alternative loses on every target.
 
