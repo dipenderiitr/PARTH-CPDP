@@ -514,3 +514,198 @@ These comparisons evaluate classifier dependence while preserving the complete G
 - **Scope of inference:** Differences are descriptive aggregates unless accompanied by separately verified statistical analyses. Report project-level exceptions and avoid claiming that every ablation or classifier alternative loses on every target.
 
 
+
+## RQ3: Confidence-Based Source-Context Prioritization
+
+### Research Question and Evaluation Protocol
+
+**RQ3:** Does PARTH effectively identify and prioritize the source contexts that are most useful for cross-project transfer?
+
+RQ3 examines whether the label-free source-context confidence learned by PARTH is useful for selecting source knowledge under restricted context-retention budgets. The evaluation covers **24 target projects** from **JIRA (9), Kamei (3), AEEEM (5), and PROMISE (7)**, using leave-one-project-out evaluation **within each dataset family**. For every target, the remaining projects in the same family form the labeled source pool. The prescribed evaluation protocol uses **30 independent repetitions per target** and a fixed classification threshold of **0.5** for MCC and G-Mean. All reported predictive metrics are AUC, MCC, and G-Mean; target labels are withheld from model construction and are used only for evaluation and explicitly identified post-hoc analyses.
+
+**Gradient Boosting (GB) remains PARTH's original classifier.** RQ3 does not substitute the classifier, change the proposed transport or hypergraph equations, tune parameters using target labels, or alter the source-project selection protocol. Context-retention experiments compare different rankings of the **same source contexts**. The transport calculation is performed before context restriction; the selected source-context instances and their induced relations are then retained for the downstream representation/prediction procedure. The complete source-context pool at **100% retention** gives the original PARTH configuration.
+
+The experiment driver defines **33 named configurations**: full PARTH; seven ranking methods at four retention budgets (28 configurations); three alternative relation-matching rules; and one low-confidence retention control. This implies **33 × 24 × 30 = 23,760 planned configuration–target–repetition records**.
+### Confidence and Matching Definitions
+
+Let $\Pi_{ij}$ denote the partial-transport mass assigned from source context $i$ to target context $j$, and let $a_i$ and $b_j$ denote their respective available masses. The original two-sided reciprocal support is
+
+$$
+R_{ij}=\sqrt{\frac{\Pi_{ij}}{a_i+\delta}\,\frac{\Pi_{ij}}{b_j+\delta}},
+\qquad Q_{ij}=\Pi_{ij}R_{ij}.
+$$
+
+The PARTH confidence assigned to source context $i$ is
+
+$$
+c_i=\frac{\sum_{j\in\mathcal N_i}Q_{ij}}{a_i+\delta},
+$$
+
+where $\mathcal N_i$ contains its retained reciprocal matches. As in the manuscript, reciprocal relation selection uses mutual top-$L$ matching with $L=2$ and a support threshold $\rho=0.1$; the original partial-transport mass setting is $m_{\mathrm{OT}}=0.8$. These quantities are obtained without target defect labels.
+
+#### Ranking methods
+
+| Ranking method | Ranking signal / controlled comparison |
+|---|---|
+| **PARTH confidence** | Descending $c_i$ (the proposed mass-weighted reciprocal confidence over retained matches) |
+| Centroid distance | Ascending minimum squared source–target context-centroid distance |
+| Random ranking | Reproducible seed-dependent random source-context ordering |
+| Raw transport mass | Descending total outgoing transport mass $\sum_j\Pi_{ij}$ |
+| Normalized transport mass | Descending $\sum_j\Pi_{ij}/(a_i+\delta)$ |
+| One-sided support ranking | Descending $\max_j[\Pi_{ij}/(a_i+\delta)]$ |
+| Arithmetic-support ranking | Confidence-like aggregation using the arithmetic mean of the two marginal-normalized supports instead of their geometric mean |
+
+The ranking study retains the **top 25%, 50%, 75%, or 100% of source contexts** under each ordering. These percentages refer to the number of source *contexts*, not the number of source instances or source projects. The seven 100%-retention rows in the ranking table below are a convergence control: with 100% retention, there is no ranking-dependent selection.
+
+#### Alternative relation-matching methods
+
+The matching controls change the rules used to retain source–target *relations*; they are **not** the same experiment as changing the source-context ranking while holding reciprocal matching fixed.
+
+| Matching configuration | Controlled intervention |
+|---|---|
+| **PARTH reciprocal matching** | Original geometric two-sided support with mutual top-$L$ selection and threshold $\rho$ |
+| One-sided matching | Select source-to-target relations using outgoing normalized support without requiring a reciprocal top-$L$ match |
+| Mutual distance matching | Use mutual nearest-centroid matching, retaining the original reciprocal support threshold and support-based edge weights |
+| Arithmetic-support matching | Replace the geometric two-sided support with arithmetic two-sided support for matching and corresponding weights |
+
+### A. Context-Retention and Alternative-Ranking Results
+
+The first three ranking methods (PARTH confidence, centroid distance, and random) are shown in **manuscript Figure 3** and summarized at 50% retention in **manuscript Table V**. The additional four rankings are replication-package comparisons. Values below are the **reported macro-average results across the 24 target projects**, not an independent reconstruction from run-level records.
+
+| Retention | Ranking method | AUC | MCC | G-Mean |
+|---|---|---:|---:|---:|
+| 25% | **PARTH confidence** | **0.720** | **0.240** | **0.600** |
+| 25% | Raw transport mass | 0.685 | 0.213 | 0.587 |
+| 25% | Normalized transport mass | 0.688 | 0.212 | 0.580 |
+| 25% | One-sided support | 0.709 | 0.233 | 0.591 |
+| 25% | Arithmetic support | **0.720** | **0.240** | **0.600** |
+| 25% | Centroid distance | 0.690 | 0.200 | 0.560 |
+| 25% | Random ranking | 0.660 | 0.170 | 0.540 |
+| 50% | PARTH confidence | 0.760 | 0.280 | 0.640 |
+| 50% | Raw transport mass | 0.751 | 0.278 | 0.653 |
+| 50% | Normalized transport mass | 0.757 | 0.288 | 0.653 |
+| 50% | **One-sided support** | **0.762** | **0.291** | **0.655** |
+| 50% | Arithmetic support | 0.760 | 0.280 | 0.640 |
+| 50% | Centroid distance | 0.730 | 0.250 | 0.610 |
+| 50% | Random ranking | 0.700 | 0.220 | 0.580 |
+| 75% | PARTH confidence | 0.770 | 0.290 | 0.660 |
+| 75% | Raw transport mass | 0.769 | 0.290 | 0.678 |
+| 75% | **Normalized transport mass** | **0.772** | **0.292** | **0.680** |
+| 75% | One-sided support | 0.771 | **0.292** | **0.680** |
+| 75% | Arithmetic support | 0.770 | 0.290 | 0.660 |
+| 75% | Centroid distance | 0.760 | 0.280 | 0.650 |
+| 75% | Random ranking | 0.750 | 0.270 | 0.630 |
+| 100% | PARTH confidence | 0.780 | 0.300 | 0.660 |
+| 100% | Raw transport mass | 0.780 | 0.300 | 0.660 |
+| 100% | Normalized transport mass | 0.780 | 0.300 | 0.660 |
+| 100% | One-sided support | 0.780 | 0.300 | 0.660 |
+| 100% | Arithmetic support | 0.780 | 0.300 | 0.660 |
+| 100% | Centroid distance | 0.780 | 0.300 | 0.660 |
+| 100% | Random ranking | 0.780 | 0.300 | 0.660 |
+
+At 25%, 50%, and 75% retention, PARTH confidence outperforms the *original* centroid-distance and random ranking baselines on all three aggregate metrics. The differences narrow as the retention budget grows. All seven methods converge to the full-PARTH result of approximately **0.78 AUC, 0.30 MCC, and 0.66 G-Mean** .
+
+**Half-context retention.** Using only the top-confidence 50% of source contexts obtains **0.76 AUC / 0.28 MCC / 0.64 G-Mean**. Relative to full PARTH, this corresponds to **97.44% AUC, 93.33% MCC, and 96.97% G-Mean retention**, calculated from the two-decimal manuscript values (0.76/0.78, 0.28/0.30, and 0.64/0.66). These are descriptive performance ratios, not percentages of instances or contexts selected.
+
+**Interpretation of the additional rankings.** At 25% retention, PARTH confidence ties arithmetic-support ranking to three decimal places and exceeds raw mass, normalized mass, and one-sided support on the reported averages. At 50%, one-sided support is strongest across the three reported metrics. At 75%, normalized mass and one-sided support are competitive or stronger on some metrics; in particular, both report G-Mean 0.680, which exceeds the reported full-PARTH G-Mean 0.660. Such improvements under partial retention are possible if retained source contexts are more useful than the omitted contexts. The results therefore support the usefulness of PARTH confidence **relative to the original distance/random baselines**, but **not universal superiority over all alternative confidence measures**. The identical displayed PARTH/arithmetic scores do not by themselves establish that both methods selected the same context IDs.
+
+### B. Alternative Relation-Matching Results
+
+The following values are from the reported RQ3 matching summary. These configurations use the original GB classifier and full source-context availability, changing the source–target matching rule as defined above.
+
+| Relation-matching rule | AUC | MCC | G-Mean |
+|---|---:|---:|---:|
+| **PARTH reciprocal matching** | **0.7758** | **0.2954** | **0.6604** |
+| One-sided matching | 0.7364 | 0.2410 | 0.6012 |
+| Mutual distance matching | 0.7474 | 0.2689 | 0.6308 |
+| Arithmetic support matching | 0.7509 | 0.2724 | 0.6222 |
+
+The original reciprocal matching achieves the highest reported mean AUC, MCC, and G-Mean among these four matching configurations. The one-sided matching configuration corresponds conceptually to RQ2's **`w/o Reciprocal`** ablation and is consistent with its approximate three-decimal averages. These controls test the *relation-construction rule*, distinct from the ranking experiments in Section A.
+
+### C. Highest- Versus Lowest-Confidence Retention
+
+The following sanity-check experiment retains half of the source contexts using either the highest or the lowest original PARTH confidence scores, with the original downstream pipeline.
+
+| Retention strategy (50%) | AUC | MCC | G-Mean |
+|---|---:|---:|---:|
+| Highest-confidence contexts | 0.7600 | 0.2800 | 0.6400 |
+| Lowest-confidence contexts | 0.7574 | 0.2789 | 0.6083 |
+| **High minus low** | **+0.0026** | **+0.0011** | **+0.0317** |
+
+The highest-confidence half gives better aggregate results on all three metrics, particularly **G-Mean**. The differences for AUC and MCC are small. These are descriptive aggregate differences; the supplied summaries do not establish statistical significance for this particular contrast.
+
+### D. Post-Hoc Defect-Prevalence Compatibility Analysis
+
+This supplementary diagnostic addresses whether transport-derived support is associated with the similarity of observed defect patterns across source and target contexts. It is **post-hoc**: target labels are used only after prediction, never to form the transport plan, define reciprocal matches, calculate ranking scores, select source contexts, or train the classifier.
+
+For a source context $C_i^s$ and target context $C_j^t$, the absolute difference in their observed defective-instance proportions is
+
+$$
+\Delta_{ij}=\left|P_s(Y=1\mid C_i^s)-P_t(Y=1\mid C_j^t)\right|.
+$$
+
+A **negative Spearman correlation** between a support measure and $\Delta_{ij}$ means that stronger support tends to accompany *smaller* defect-prevalence discrepancies. The reported correlations summarize target-level analyses, rather than treating all context pairs and repeated runs as independent projects.
+
+#### D.1 Support measures versus prevalence discrepancy
+
+| Pair-level support measure | Mean Spearman $\rho$ | Across-target SD |
+|---|---:|---:|
+| **Reciprocal support** $R_{ij}$ | **-0.216121** | 0.190734 |
+| Raw pairwise transport mass $\Pi_{ij}$ | -0.215108 | 0.189684 |
+| Source-to-target normalized support | -0.211845 | 0.190155 |
+| Target-to-source normalized support | -0.210878 | 0.192942 |
+| Arithmetic two-sided support | -0.213476 | 0.189665 |
+| Negative centroid distance | -0.212685 | 0.187063 |
+
+Additional statistics for **reciprocal support**:
+
+| Statistic | Reported value |
+|---|---:|
+| Mean target-level Spearman correlation | -0.216121 |
+| Across-target standard deviation | 0.190734 |
+| Minimum target-level correlation | -0.554352 |
+| Maximum target-level correlation | 0.091096 |
+| 95% Student-$t$ confidence interval for the target-level mean | [-0.296661, -0.135581] |
+| Targets with negative correlations | 21 / 24 (87.50%) |
+| Reported Wilcoxon signed-rank $p$-value versus zero | 0.000006557 |
+
+The association is **negative but modest**. Reciprocal support has the most negative reported mean correlation among the six diagnostic scores, but its difference from raw transport mass is only approximately **0.0010**; this does **not** establish a meaningful or statistically significant advantage over the alternative support measures. The reported confidence interval is consistent with a Student-$t$ calculation across 24 target-level correlations. The Wilcoxon $p$-value is quoted from the supplied logs and cannot be recomputed from these aggregate summaries alone.
+
+#### D.2 Retained versus rejected source–target context relations
+
+| Diagnostic | Reported value |
+|---|---:|
+| Mean prevalence gap — retained relations | 0.244990 |
+| Mean prevalence gap — rejected relations | 0.397595 |
+| Mean paired gap reduction (rejected minus retained) | 0.152604 |
+| Relative gap reduction versus rejected relations | 38.38% |
+| SD of paired target-level differences | 0.099674 |
+| 95% Student-$t$ confidence interval for paired difference | [0.109502, 0.195707] |
+| Reported paired Wilcoxon signed-rank $p$-value | 0.000004530 |
+| Targets with valid paired comparisons | 23 / 24 |
+| Targets favoring retained relations | 21 / 23 |
+| Valid paired diagnostic observations | 679 / 720 (94.31%) |
+
+The observed mean prevalence discrepancy is **0.245 for retained pairs** versus **0.398 for rejected pairs**, a reported relative reduction of **38.38%**. The 95% interval for the paired mean difference is consistent with 23 target-level paired observations. The difference calculated directly from the six-decimal displayed means is 0.152605, while the reported paired mean is 0.152604; this difference is attributable to displayed-value rounding or the distinction between averaging paired differences and subtracting separately aggregated means, and should be checked using the underlying records.
+
+#### D.3 Dataset-family differences
+
+| Dataset family | Number of targets | Mean reciprocal-support Spearman $\rho$ |
+|---|---:|---:|
+| AEEEM | 5 | -0.40940 |
+| JIRA | 9 | -0.13458 |
+| Kamei | 3 | -0.42875 |
+| PROMISE | 7 | -0.09177 |
+| **Overall (target-weighted)** | **24** | **-0.21612** |
+
+The association is more negative for **AEEEM** and **Kamei** and weaker for **JIRA** and **PROMISE**. The target-count-weighted mean of the displayed family correlations is approximately -0.21612, matching the overall result at reported precision. Dataset-family variation and the reuse of source projects across related target tasks warrant caution when interpreting nominal project-level tests.
+
+### Interpretation and Relationship to the Manuscript
+
+The **RQ3 analysis** shows that learned PARTH confidence retains more predictive performance than centroid-distance or random ranking at 25%, 50%, and 75% retention. **The additional rankings** show that some transport-based scores are equally effective or better for particular budgets or metrics, so no universal ranking dominance is claimed. **The alternative matching controls** support the original reciprocal relation-selection design on the reported average AUC, MCC, and G-Mean values. **The high-versus-low confidence comparison** provides additional descriptive support, particularly for G-Mean. **The post-hoc diagnostic** shows that stronger support is modestly associated with smaller defect-prevalence gaps and that retained relations exhibit smaller gaps than rejected relations on average.
+
+### Reproducibility and Verification Notes
+- **Evaluation units:** The manuscript uses 24 target-project means, normally computed over 30 repetitions per target. The reported confidence intervals for the diagnostic correlations and retained/rejected differences use 24 and 23 target-level observations, respectively; context pairs or repeated runs should not be treated as independent target projects.
+- **Run-level exports:** The replication implementation supports `Overall`, `By_target`, `Run_results`, `Failures`, and RQ3-specific `Label_compatibility`, `Context_pairs_seed0`, and `Project_diagnostics` records. Verify completed counts, numerical mode, dataset identifiers, seed pairing, context IDs, and the reasons for invalid diagnostic observations against these outputs before claiming full execution-level reproduction.
+
+
