@@ -1,8 +1,172 @@
 # PARTH: Project-Aware Reciprocal Transport Hypergraphs for Multi-Source Cross-Project Defect Prediction
 
-This repository contains the implementation, datasets, experimental results, and replication material for **PARTH (Project-Aware Reciprocal Transport Hypergraph)**, a multi-source cross-project defect prediction (CPDP) framework.
+This repository is the companion replication material for **PARTH (Project-Aware Reciprocal Transport Hypergraph)**, a multi-source cross-project defect prediction (CPDP) framework.
 
-PARTH is designed for settings in which a target software project has little or no labeled defect information and prediction knowledge must be transferred from multiple labeled source projects. Instead of treating all source projects or all source instances equally, PARTH preserves source-project identity and models both source and target projects through local contexts. It balances the contribution of different source projects, identifies mutually supported source--target context relationships using reciprocal partial transport, adapts reliable source contexts toward the target, and represents the resulting local and cross-project relationships through a weighted hypergraph. Project-, class-, and confidence-aware source-instance weights are then used during classifier training. Target labels are used only for final evaluation.
+PARTH is designed for settings in which a target software project has little or no labeled defect information and prediction knowledge must be transferred from multiple labeled source projects. Instead of treating all source projects or all source instances equally, PARTH preserves source-project identity and models both source and target projects through local contexts. It balances the contribution of different source projects, identifies mutually supported source--target context relationships using reciprocal partial transport, adapts reliable source contexts toward the target, and represents the resulting local and cross-project relationships through a weighted hypergraph. Project-, class-, and confidence-aware source-instance weights are then used during classifier training. Target labels are withheld during model construction and prediction; they are accessed only for final evaluation and explicitly identified retrospective diagnostics.
+
+---
+
+## About this replication material
+
+*Project-Aware Reciprocal Transport Hypergraphs for Multi-Source Cross-Project Defect Prediction*, Dipender Singh and Sandeep Kumar. Repository: <https://github.com/dipenderiitr/PARTH-CPDP>.
+
+The manuscript defines the primary methodology and results; the author response describes the supplementary analyses. The tables in this document retain those reported results. Statistics labeled **recomputed** are calculated from the displayed two-decimal target-level RQ1 scores, rather than from new prediction runs.
+
+**Replication status.** This document consolidates the scientific results, experiment specifications and instructions for the supplied standalone runner. The directory layout is the recommended release layout.
+
+### Navigation
+
+- [Replication workflow and configuration](#replication-workflow-and-configuration)
+- [PARTH framework](#parth-framework)
+- [Datasets and metric dictionaries](#details-of-datasets)
+- [RQ1: Comparative evaluation](#rq1-comparison-with-existing-cpdp-methods)
+- [RQ2: Component analysis](#rq2-contribution-of-parth-components)
+- [RQ3: Context prioritization](#rq3-confidence-based-source-context-prioritization)
+- [RQ4: Multi-source effectiveness](#rq4-multi-source-effectiveness)
+- [Supplementary parameter sensitivity](#supplementary-parameter-sensitivity)
+- [Additional evaluation metrics](#additional-evaluation-metrics)
+- [Computational evaluation](#computational-evaluation)
+- [Reviewer evidence map and release verification](#reviewer-evidence-map-and-reproducibility-checks)
+
+## Replication workflow and configuration
+
+### Repository organization
+
+Use the following directory layout when assembling the release. The `Full Dataset-PARTH` name matches the supplied runner's default discovery path.
+
+```text
+PARTH-CPDP/
+├── README.md
+├── PARTH_All_Experiments.py
+├── Full Dataset-PARTH/
+│   ├── JIRA/                # nine prepared project files
+│   ├── Kamei/               # three prepared project files
+│   ├── AEEEM/               # five prepared project files
+│   └── PROMISE/             # seven prepared project files
+├── PARTH/                   # core implementation
+├── RQ1/                     # nine external baseline Python implementations
+├── RQ2/                     # component, weighting and classifier controls
+├── RQ3/                     # ranking, matching and diagnostic experiments
+├── RQ4/                     # source budgets and GB pooling controls
+├── Supplementary_Analysis/  # sensitivity, metrics, uncertainty and profiling
+├── configs/                 # dataset manifest and experiment configurations
+```
+
+
+### Installation and execution
+
+The experiments were implemented in Python using PyTorch and scikit-learn and executed via Visual Studio Code on a Windows 11 workstation equipped with an AMD Ryzen 9 9950X CPU and 64 GB RAM. The supplied standalone PARTH runner uses NumPy, pandas, SciPy and scikit-learn; it contains its own numerical OT solver and does not directly import PyTorch or POT. PyTorch is part of the study's reported software environment, rather than a requirement of this standalone runner. Python 3.10 or later is recommended by the supplied code; this is a compatibility recommendation, not an assertion about the exact historical Python version.
+
+From a Windows PowerShell terminal (including the VS Code integrated terminal):
+
+```powershell
+git clone https://github.com/dipenderiitr/PARTH-CPDP.git
+cd PARTH-CPDP
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install numpy pandas scipy scikit-learn xlsxwriter openpyxl psutil threadpoolctl
+```
+
+For legacy `.xls` inputs, install `xlrd` as well. Baseline scripts may require PyTorch or other method-specific packages. Install those according to their actual imports and platform requirements. Linux/macOS users can activate the virtual environment with `source .venv/bin/activate`.
+
+For an independently created environment, record the installed package versions with `python --version` and `python -m pip freeze`. The supplied runner also exports Python, NumPy, pandas, SciPy and scikit-learn versions in `run_manifest.json`. Exact historical versions and accelerator usage are not documented in the supplied materials; newly installed versions must not be represented as historical ones.
+
+| Execution stage | Inputs | Required outputs |
+|---|---|---|
+| Dataset preparation | Exact 24 project files, label mapping, metric manifest | Verified instance counts, aligned feature schema and label counts |
+| RQ1 | Same within-family splits, method configurations, 30 seeds | Target-level and run-level AUC/MCC/G-Mean, comparison statistics |
+| RQ2 | Original PARTH and 25 configurations | Component/weighting/representation/classifier results and Figure 2 |
+| RQ3 | Original PARTH, retention budgets, ranking/matching controls | Figure 3, Table V, post-hoc diagnostic summaries |
+| RQ4 | Within-family MMD rankings, K budgets, pooling controls | Table VI |
+| Supplementary | Fixed one-factor sweeps, predictions, benchmark traces | Sensitivity table, AP/precision/recall/FPR, uncertainty, runtime and memory |
+| Post-processing | Saved target and run results | All summary tables, rank statistics, effect sizes, family/subset analyses |
+
+#### Standalone PARTH runner: commands and outputs
+
+Save the supplied standalone code as `PARTH_All_Experiments.py` in the repository root. The following commands use its actual CLI.
+
+```powershell
+# Display options and run a tiny synthetic self-test.
+python PARTH_All_Experiments.py --help
+python PARTH_All_Experiments.py --self-test
+
+# Run complete PARTH using the supplied original numerical implementation.
+python PARTH_All_Experiments.py --root "Full Dataset-PARTH" --out "PARTH_Revision_Results" --groups FULL --seeds 30 --numerics original
+
+# Run the equation-checked PARTH suite (separate numerical mode).
+python PARTH_All_Experiments.py --root "Full Dataset-PARTH" --out "PARTH_Revision_Results" --groups FULL,RQ2,RQ3,RQ4,RQ5,RQ6,DATA,STATS --seeds 30 --numerics equation
+```
+
+For a reduced test on the real dataset, add `--smoke` (one seed and reduced sensitivity grid). This is not a manuscript-level experiment. To export scores for every configuration, add `--all-predictions`. To run a selected group, change `--groups` to `RQ2`, `RQ3`, `RQ4`, `RQ5`, `RQ6`, `DATA`, or `STATS`; the runner always runs or reuses `FULL`. Its internal `RQ5` and `RQ6` group names identify supplementary sensitivity and computational experiments, not additional research questions in the manuscript.
+
+For comparative statistics after running the external baseline scripts, combine their run-level records into a CSV or Excel file with the following required columns:
+
+```text
+family,target,variant,seed,AUC,MCC,Gmean
+```
+
+Optional columns include `AP,Precision,Recall,FPR,runtime_s,peak_rss_mb,success`. Use the exact benchmark target identifiers and one row per family/target/baseline/seed. Do not include PARTH rows in this external file. Once such a file has actually been generated (the example filename is a suggested name), invoke:
+
+```powershell
+python PARTH_All_Experiments.py --root "Full Dataset-PARTH" --out "PARTH_Revision_Results" --groups FULL,STATS --seeds 30 --numerics equation --baseline-results "RQ1/baseline_run_results.csv"
+```
+
+Use the corresponding original numerical mode instead if that is the intended comparison; the archival scores must remain separate. Exact baseline execution commands depend on the individual Python implementations.
+
+| Runner group | Generated workbook |
+|---|---|
+| FULL | `Full_PARTH_Results.xlsx` |
+| RQ2 | `RQ2_Results.xlsx` |
+| RQ3 | `RQ3_Results.xlsx` |
+| RQ4 | `RQ4_Results.xlsx` |
+| RQ5 | `Sensitivity_and_Robustness_Results.xlsx` |
+| RQ6 | `Runtime_and_Memory_Results.xlsx` |
+| DATA | `Dataset_Analysis_Results.xlsx` |
+| STATS | `Statistical_Analysis_Results.xlsx` |
+
+The runner stores outputs in a fingerprinted checkpoint directory below `--out`. It exports `run_manifest.json`, `run_manifest_history.jsonl`, `Execution_Manifest_and_Audit.xlsx`, `checkpoint.sqlite`, and compressed prediction files (`predictions/*.csv.gz`) for full runs and dataset scenarios by default. The prediction files contain `row_index,y_true,y_score,y_pred`. The group workbooks include `Overall`, `By_family`, `By_target`, `Run_results` and `Failures`, plus group-specific diagnostic sheets. `--resume-from` accepts an exact prior output folder with a compatible checkpoint database. Successful cached runs are reused; failures are retried. A nonzero exit code indicates failed execution.
+
+### Common evaluation protocol
+
+- Homogeneous, transductive CPDP: target features are available as an unlabeled batch; target labels are withheld throughout fitting, adaptation, selection and prediction.
+- Leave one project out **within each family**, using all other projects in that family as sources unless a specified control restricts them. There are 24 target tasks: 9 JIRA, 3 Kamei, 5 AEEEM, 7 PROMISE.
+- Thirty repetitions per target; report each target's mean, then macro-average the 24 target means with equal target weight. Preserve actual seed identifiers and failed-run records. The supplied standalone runner defaults to base seeds 0–29 (`--seeds 30`), used for classifier `random_state`; source K-means uses `1009 × seed + 7919 × block_index + 23` (zero-based source block index), target K-means uses `1009 × seed + 104729`. The runner exports its seed sequence in `run_manifest.json`; confirm the archived results and all baselines used the intended seed schedule.
+- Same target tasks, repetitions and evaluation measures across comparison methods; baseline-specific internal preprocessing and model settings are preserved or documented if adapted.
+- Original classifier: scikit-learn `GradientBoostingClassifier` with default settings (100 estimators); fixed binary decision threshold 0.5, no target-label tuning. RF/LR are controlled alternatives only. No synthetic samples are introduced during PARTH preprocessing, context discovery, transport, alignment or representation; imbalance is addressed using training weights.
+- Report performance summaries to two decimals; manuscript-specific three-decimal quantities and diagnostic/statistical values retain their useful precision. Aggregate from original values where available; do not infer unrounded scores from rounded tables. Relative improvements and retention ratios use the displayed two-decimal means where stated.
+
+### Fixed PARTH configuration
+
+| Parameter | Default | Role |
+|---|---|---|
+| Context rule | `min(n, max(2, ceil(log2(n))))` | Independent project-wise K-means (Eq. 4) |
+| Context factor | 1.0 | Original logarithmic rule; varied only in sensitivity |
+| Context mass exponent γ | 0.5 | Moderates context-size effects within each source project |
+| Transported mass mOT | 0.8 | Partial transport |
+| OT regularization setting | 0.05 | Historical implementation summary: relative to median positive context-cost scale; verify executed solver convention |
+| Reciprocal top-L | 2 | Mutual ranking constraint |
+| Minimum support ρ | 0.1 | Reject weak normalized support |
+| Alignment α | 1.0 | Maximum translation factor |
+| Confidence floor ηmin | 0.1 | Nonzero weights for unsupported contexts |
+| Propagation | 2 steps | Concatenate X, SX and S²X |
+| Classifier | Gradient Boosting | Default GB parameters; record library version and seed |
+| Classification threshold | 0.5 | Fixed across target tasks |
+
+
+### Methodological implementation specification (Sections III-A–H)
+
+1. Retain common software metrics within the family; remove identifiers, text and fields encoding defect outcomes. Fit missing-value medians and zero-variance filtering on pooled sources only. Apply the same fitted transformations to target features. Fit mean and variance with each source project contributing equal total mass (Eq. 3); use the same transform for all source and target projects.
+2. Independently cluster every project with the size-adaptive K-means rule; preserve project and context membership. Each source context has mass proportional to its size raised to γ within its source, normalized to total 1/M per project. Target masses follow empirical context proportions (Eq. 6). This is equal **available** mass, not equal realized transport participation.
+3. Use squared centroid distances and a single entropy-regularized partial coupling with row sums ≤ source mass, column sums ≤ target mass, and total mass mOT (Eqs. 7–8). Validate nonnegativity, finite values and marginal feasibility. Compute $R_{ij}=\Pi_{ij}/\sqrt{(a_i+\delta)(b_j+\delta)}$ and $Q_{ij}=\Pi_{ij}R_{ij}$. Retain mutual top-L pairs above ρ (Eqs. 9–10). This is not two independently estimated directional plans.
+4. Compute target barycenters using retained Q and confidence as retained Q mass divided by available source mass. Translate all instances of a source context by the same $\alpha c_i(\beta_i-\mu_i^s)$; unmatched contexts are unchanged (Eqs. 11–13). Example: masses 0.20 and 0.25, coupling 0.12 give R≈0.54 and c≈0.32 for a sole retained relation. Translation preserves within-context geometry.
+5. Build unit-weight local hyperedges and cross-domain hyperedges weighted by R, not Q. Use sparse binary incidence H, edge weights W, node and edge degrees Dv/De; $S=D_v^{-1/2}HWD_e^{-1}H^TD_v^{-1/2}$ and $Z=[X,SX,S^2X]$ (Eqs. 14–18). Compute via sparse products without materializing dense S. The normalized operator is equivalent to propagation on the corresponding weighted graph; the incidence formulation directly represents context relations.
+6. Define $g_r=\eta_{min}+(1-\eta_{min})c_{i(r)}$. For project p and observed class y, distribute $n_s/(M|Y_p|)$ among its instances in proportion to g (Eqs. 19–21). Every source project has equal total training weight and each observed class within a project has equal weight; confidence redistributes weight within the project/class group. Train GB on source Z and source labels, predict probabilities for target Z (Eq. 22).
+
+Target labels are never used in these stages. Context support reflects feature geometry, not correctness of source labels. Source-label noise may affect weights and classifier training; incremental arrival of target modules may require recomputing transductive representations. Heterogeneous metric-space transfer is outside the tested scope.
+
+### Evaluation measures
+
+AUC is ROC area using prediction scores. MCC = $(TP\times TN-FP\times FN)/\sqrt{(TP+FP)(TP+FN)(TN+FP)(TN+FN)}$ (Eq. 25). G-Mean is $\sqrt{TP/(TP+FN)\times TN/(TN+FP)}$ (Eq. 26). AP is average precision from probability rankings, not trapezoidal PR-AUC; precision = TP/(TP+FP), recall = TP/(TP+FN), FPR = FP/(FP+TN). Compute threshold-dependent measures at 0.5 for PARTH, assigning label 1 when the predicted score is at least 0.5. In the supplied runner, precision with no predicted positives, recall with no positives, and specificity/FPR with no negatives return 0; AUC and AP return NaN for a single-class target.
 
 ---
 
@@ -30,16 +194,17 @@ The main stages of PARTH are:
 
 ---
 
-# Details of Datasets
-1. AEEEM dataset :"D’Ambros, Marco, Michele Lanza, and Romain Robbes. "Evaluating defect prediction approaches: a benchmark and an extensive comparison." Empirical Software Engineering 17 (2012): 531-577".
+## Details of Datasets
 
-2. JIRA dataset :"Yatish, Suraj, et al. "Mining software defects: Should we consider affected releases?." 2019 IEEE/ACM 41st international conference on software engineering (ICSE). IEEE, 2019".
+1. **AEEEM:** M. D’Ambros, M. Lanza and R. Robbes, “Evaluating defect prediction approaches: a benchmark and an extensive comparison,” *Empirical Software Engineering*, 17, 531–577, 2012 (reference [36]).
 
-3. T. Menzies, R. Krishna, and D. Pryor, “The promise repository of empirical software engineering data (2015),” URL http://promisedata.googlecode. com, 2015.
+2. **JIRA:** S. Yatish, J. Jiarpakdee, P. Thongtanunam and C. Tantithamthavorn, “Mining software defects: Should we consider affected releases?” *ICSE*, 654–665, 2019 (reference [34]).
 
-4. L.-q. Chen, C. Wang, and S.-l. Song, “Software defect prediction based on nested-stacking and heterogeneous feature selection,” Complex & Intelligent Systems, vol. 8, no. 4, pp. 3333–3348, 2022.
+3. **PROMISE:** T. Menzies, R. Krishna and D. Pryor, “The PROMISE repository of empirical software engineering data,” 2015, <http://openscience.us/repo> (reference [37]).
 
-# Metrics Details of AEEEM Dataset
+4. **Kamei:** Y. Kamei et al., “A large-scale empirical study of just-in-time quality assurance,” IEEE Transactions on Software Engineering, 39(6), 757–773 (reference [35] in the manuscript).
+
+## Metrics Details of AEEEM Dataset
 | **Abbreviation**                   | **Description**                                                                    |
 | ---------------------------------- | ---------------------------------------------------------------------------------- |
 | ck\_oo\_wmc                        | Weighted method count                                                              |
@@ -104,7 +269,7 @@ The main stages of PARTH are:
 | numberOfMajorBugsFoundUntil        | Number of major bugs found until the corresponding fix                             |
 | numberOfBugsFoundUntil             | Number of bugs found until the corresponding fix                                   |
 
-# Metrics Details of JIRA Dataset
+## Metrics Details of JIRA Dataset
 | **Abbreviation**          | **Description**                                                            |
 | ------------------------- | -------------------------------------------------------------------------- |
 | AvgCyclomatic             | Average cyclomatic complexity for all nested functions or methods          |
@@ -173,7 +338,7 @@ The main stages of PARTH are:
 | OWN\_COMMIT               | Proportion of code changes by top contributor                              |
 | OWN\_LINE                 | Proportion of lines of code by top contributor                             |
 
-# Metrics Details of PROMISE Dataset
+## Metrics Details of PROMISE Dataset
 | **Abbreviation** | **Description** |
 |------------------|-----------------|
 | WMC              | Weighted Methods per Class |
@@ -198,7 +363,7 @@ The main stages of PARTH are:
 | MAX_CC           | Maximum Value of CC Among Methods in the Class |
 | AVG_CC           | Average (Arithmetic Mean) CC of Methods in the Class |
 
-# Metrics Details of Kamei Dataset
+## Metrics Details of Kamei Dataset
 | **Abbreviation** | **Description** |
 |----------|----------------|
 | NS     | Number of modified subsystems. |
@@ -217,7 +382,6 @@ The main stages of PARTH are:
 | SEXP   | Developer’s experience within the specific subsystem of the modified files. |
 
 
-
 ## Dataset Summary
 
 | Dataset Family | Projects | No. of Projects | No. of Metrics |
@@ -229,7 +393,61 @@ The main stages of PARTH are:
 | **Total** | — | **24** | — |
 
 
+### Exact benchmark inventory (manuscript Table II)
+
+| Family | Project/release | Metrics | Instances | Defective (%) |
+| --- | --- | --- | --- | --- |
+| JIRA | Activemq-5.0.0 | 65 | 1884 | 15.55 |
+| JIRA | Camel-2.10.0 | 65 | 7914 | 2.91 |
+| JIRA | Derby-10.2.1.6 | 65 | 1963 | 33.67 |
+| JIRA | Groovy-1_5_7 | 65 | 757 | 3.43 |
+| JIRA | Hbase-0.94.0 | 65 | 1059 | 20.59 |
+| JIRA | Hive-0.10.0 | 65 | 1560 | 11.28 |
+| JIRA | Jruby-1.1 | 65 | 731 | 11.90 |
+| JIRA | Lucene-2.3.0 | 65 | 805 | 24.35 |
+| JIRA | Wicket-1.3.0.a-1 | 65 | 1672 | 6.04 |
+| Kamei | Bugzilla | 14 | 4620 | 36.71 |
+| Kamei | Columba | 14 | 4455 | 30.55 |
+| Kamei | Postgres | 14 | 20431 | 25.06 |
+| AEEEM | Equinox | 61 | 324 | 39.81 |
+| AEEEM | Jdt | 61 | 997 | 20.66 |
+| AEEEM | Lucene | 61 | 691 | 9.26 |
+| AEEEM | Mylyn | 61 | 1862 | 13.16 |
+| AEEEM | Pde | 61 | 1497 | 13.96 |
+| PROMISE | Ant-1.7 | 20 | 745 | 22.28 |
+| PROMISE | Camel-1.6 | 20 | 965 | 19.48 |
+| PROMISE | Jedit-4.3 | 20 | 492 | 2.24 |
+| PROMISE | Prop-2 | 20 | 23014 | 10.56 |
+| PROMISE | Velocity-1.6 | 20 | 229 | 34.06 |
+| PROMISE | Xalan-2.7 | 20 | 909 | 98.80 |
+| PROMISE | Xerces-1.4 | 20 | 588 | 74.32 |
+
+### Selection rationale and acquisition
+
+- **JIRA:** all nine distinct projects represented among the 32 original releases; one literature-informed established release per project to reduce cross-version dependence and unequal project representation. Not a random or exhaustive release sample.
+- **Kamei:** Bugzilla (4,620), Columba (4,455), and PostgreSQL (20,431) retained for computational feasibility. Eclipse JDT (35,386), Eclipse Platform (64,250), Mozilla (98,275) excluded from the original benchmark because larger source and target tasks increase repeated multi-source computation. This is not evidence for performance on the three excluded projects.
+- **AEEEM:** five selected benchmark projects with 61 metrics; all five listed in Table II.
+- **PROMISE:** seven literature-informed projects/releases sharing 20 metrics; one release per project, other projects/releases outside the selected scope. Repository: <http://openscience.us/repo> (reference [37], replaces deprecated Google Code URL). Xalan-2.7 and Xerces-1.4 are retained as established high-prevalence releases, not as representative of typical deployment. Xerces-1.4 has 588 instances.
+
+Use the exact project identifiers above, not other versions with similar names. The original benchmark publications are listed above (manuscript references [34]–[37]). The original publications and PROMISE repository link above provide dataset attribution. Place the prepared benchmark files in the four family directories under `Full Dataset-PARTH`; do not include unrelated releases in the primary benchmark. The runner supports CSV, text, ARFF, XLSX and legacy XLS inputs. Its preferred label columns are `RealBug` (JIRA), `bug` (Kamei and PROMISE), and `bugs` (AEEEM, internal family key `aeem`). It maps recognized binary labels and positive numeric defect counts to 1 and non-positive numeric counts to 0, rejects projects with unparseable labels, removes identifiers and obvious leakage fields, and coerces numeric features. JIRA alternative bug-count fields are excluded; the Kamei `FIX` field and AEEEM historical bug-count fields in the original metric dictionaries are subject to the leakage-name filter in this runner. Thus, the dictionaries describe nominal dataset attributes, not a guarantee that every field enters the classifier. The final feature set is logged per task. Dataset inventory includes file SHA-256, label column, instance counts and defect proportions. Exact historical filenames, source download locations and hashes require the prepared benchmark files. The two Lucene targets and two Camel targets belong to different families/releases. The metric dictionaries are retained from the supplied README; verify actual feature columns and label exclusion against the dataset manifest. See the RQ1 subset robustness analysis below for the 21- and 22-target reaggregations.
+
 ## RQ1: Comparison with Existing CPDP Methods
+
+The RQ1 folder is the designated location for the nine Python baseline implementations.
+
+| Baseline | Manuscript reference | Implementation source |
+| --- | --- | --- |
+| CFPS | [11] Sun et al. (2021) | Python reproduction from publication |
+| 3SW-MSTL | [13] Bai et al. (2022) | Python reproduction from publication |
+| Burak-MHD | [12] Bhat and Farooq (2022) | Python reproduction from publication |
+| SSE | [23] Jiang et al. (2024) | Public reference: https://github.com/18ywchen2/SSE |
+| MASTER | [8] Tong et al. (2024) | Python reproduction from publication |
+| FEDL | [14] Azzeh and Abdel-Rahman (2026) | Python reproduction from publication |
+| MCOT-KB | [27] Nikravesh and Keyvanpour (2026) | Python reproduction from publication |
+| MJWDEL | [26] Zou et al. (2021) | Python reproduction from publication |
+| ManualDown | [18] Zhou (2026) | Public R reference: https://github.com/XiaJiangZKJ/CPDP ; prediction procedure implemented in Python |
+
+SSE supplementary archive: <https://zenodo.org/records/10932549>. The original SSE uses code-level semantic/syntactic information; document exactly how the metric-based evaluation implements or adapts it. ManualDown is an unsupervised comparison and was implemented in Python for consistency with the experimental framework. For the other seven methods, no public author-provided implementation was located during the authors' search; this does not prove none exists.
 
 ### Average Performance
 
@@ -246,6 +464,8 @@ The main stages of PARTH are:
 | MJWDEL | 0.71 | 0.20 | 0.60 |
 | ManualDown | 0.69 | 0.16 | 0.43 |
 
+The manuscript reports relative improvements of 4.00% in AUC (0.78 versus 0.75) and 20.00% in MCC (0.30 versus 0.25), calculated from displayed means. PARTH also improves G-Mean by 0.03 in absolute terms over the best baseline (0.63). The target tables retain the accepted values; bold entries identify the best displayed value for that target, including ties. Summary means follow the accepted reporting precision, which may differ from directly rounding a mean of already rounded target values.
+
 ### Target-Level AUC Results
 
 | Target Project | PARTH | CFPS | 3SW-MSTL | Burak-MHD | SSE | MASTER | FEDL | MCOT-KB | MJWDEL | ManualDown |
@@ -258,21 +478,21 @@ The main stages of PARTH are:
 | Hive-0.10.0 | **0.86** | 0.82 | 0.78 | 0.83 | 0.84 | 0.82 | 0.82 | 0.78 | 0.77 | 0.63 |
 | Jruby-1.1 | **0.91** | 0.89 | 0.85 | 0.86 | 0.88 | 0.88 | 0.89 | 0.78 | 0.83 | 0.69 |
 | Lucene-2.3.0 | **0.85** | 0.80 | 0.73 | 0.78 | 0.71 | 0.70 | 0.83 | 0.65 | 0.72 | 0.71 |
-| Wicket-1.3.0.a-1 | **0.83** | 0.76 | 0.88 | 0.88 | 0.86 | 0.85 | 0.76 | 0.81 | 0.79 | 0.66 |
+| Wicket-1.3.0.a-1 | 0.83 | 0.76 | **0.88** | **0.88** | 0.86 | 0.85 | 0.76 | 0.81 | 0.79 | 0.66 |
 | Bugzilla | **0.77** | 0.75 | 0.56 | 0.63 | 0.66 | 0.63 | 0.73 | 0.60 | 0.70 | 0.73 |
 | Columba | **0.75** | 0.73 | 0.63 | 0.68 | 0.68 | 0.71 | 0.72 | 0.67 | 0.66 | 0.67 |
-| Postgres | **0.76** | 0.76 | 0.71 | 0.73 | 0.69 | 0.76 | 0.74 | 0.68 | 0.71 | 0.70 |
+| Postgres | **0.76** | **0.76** | 0.71 | 0.73 | 0.69 | **0.76** | 0.74 | 0.68 | 0.71 | 0.70 |
 | Equinox | **0.72** | 0.70 | 0.71 | 0.67 | 0.68 | 0.71 | 0.63 | 0.67 | 0.65 | 0.64 |
 | Jdt | **0.76** | 0.75 | 0.69 | 0.74 | 0.68 | 0.75 | 0.71 | 0.72 | 0.69 | 0.75 |
-| Lucene | **0.74** | 0.72 | 0.68 | 0.80 | 0.74 | 0.72 | 0.74 | 0.75 | 0.64 | 0.68 |
+| Lucene | 0.74 | 0.72 | 0.68 | **0.80** | 0.74 | 0.72 | 0.74 | 0.75 | 0.64 | 0.68 |
 | Mylyn | **0.70** | 0.59 | 0.63 | 0.65 | 0.62 | 0.68 | 0.63 | 0.60 | 0.68 | 0.69 |
 | Pde | **0.73** | 0.67 | 0.72 | 0.71 | 0.70 | 0.70 | 0.68 | 0.66 | 0.60 | 0.62 |
-| Ant-1.7 | **0.74** | 0.70 | 0.70 | 0.72 | 0.80 | 0.80 | 0.66 | 0.73 | 0.76 | 0.72 |
+| Ant-1.7 | 0.74 | 0.70 | 0.70 | 0.72 | **0.80** | **0.80** | 0.66 | 0.73 | 0.76 | 0.72 |
 | Camel-1.6 | **0.70** | 0.67 | 0.68 | 0.66 | 0.65 | 0.68 | 0.65 | 0.68 | 0.63 | 0.65 |
-| Jedit-4.3 | **0.72** | 0.59 | 0.64 | 0.79 | 0.80 | 0.87 | 0.69 | 0.71 | 0.81 | 0.71 |
+| Jedit-4.3 | 0.72 | 0.59 | 0.64 | 0.79 | 0.80 | **0.87** | 0.69 | 0.71 | 0.81 | 0.71 |
 | Prop-2 | **0.71** | 0.64 | 0.66 | 0.66 | 0.63 | 0.66 | 0.65 | 0.68 | 0.62 | 0.67 |
 | Velocity-1.6 | **0.75** | 0.68 | 0.72 | 0.67 | 0.70 | 0.73 | 0.70 | 0.69 | 0.71 | 0.69 |
-| Xalan-2.7 | **0.72** | 0.68 | 0.70 | 0.64 | 0.62 | 0.74 | 0.62 | 0.67 | 0.73 | 0.70 |
+| Xalan-2.7 | 0.72 | 0.68 | 0.70 | 0.64 | 0.62 | **0.74** | 0.62 | 0.67 | 0.73 | 0.70 |
 | Xerces-1.4 | **0.69** | 0.59 | 0.62 | 0.67 | 0.63 | 0.60 | 0.65 | 0.67 | 0.59 | 0.68 |
 | **Average** | **0.78** | 0.73 | 0.72 | 0.74 | 0.73 | 0.75 | 0.73 | 0.71 | 0.71 | 0.69 |
 
@@ -283,23 +503,23 @@ The main stages of PARTH are:
 | Activemq-5.0.0 | **0.38** | 0.24 | 0.34 | 0.30 | 0.28 | 0.36 | 0.28 | 0.33 | 0.29 | 0.27 |
 | Camel-2.10.0 | **0.26** | 0.19 | 0.21 | 0.25 | 0.17 | 0.23 | 0.18 | 0.22 | 0.12 | 0.10 |
 | Derby-10.2.1.6 | **0.52** | 0.38 | 0.41 | 0.42 | 0.27 | 0.37 | 0.32 | 0.37 | 0.33 | 0.19 |
-| Groovy-1_5_7 | **0.34** | 0.40 | 0.30 | 0.24 | 0.53 | 0.37 | 0.43 | 0.21 | 0.14 | 0.12 |
+| Groovy-1_5_7 | 0.34 | 0.40 | 0.30 | 0.24 | **0.53** | 0.37 | 0.43 | 0.21 | 0.14 | 0.12 |
 | Hbase-0.94.0 | **0.42** | 0.40 | 0.36 | 0.35 | 0.32 | 0.34 | 0.40 | 0.28 | 0.29 | 0.24 |
 | Hive-0.10.0 | **0.43** | 0.40 | 0.36 | 0.41 | 0.20 | 0.36 | 0.35 | 0.36 | 0.27 | 0.16 |
-| Jruby-1.1 | **0.43** | 0.49 | 0.39 | 0.36 | 0.36 | 0.44 | 0.49 | 0.32 | 0.30 | 0.18 |
+| Jruby-1.1 | 0.43 | **0.49** | 0.39 | 0.36 | 0.36 | 0.44 | **0.49** | 0.32 | 0.30 | 0.18 |
 | Lucene-2.3.0 | **0.48** | 0.32 | 0.33 | 0.32 | 0.24 | 0.26 | 0.30 | 0.22 | 0.25 | 0.14 |
-| Wicket-1.3.0.a-1 | **0.17** | 0.15 | 0.14 | 0.32 | 0.31 | 0.29 | 0.23 | 0.31 | 0.24 | 0.21 |
+| Wicket-1.3.0.a-1 | 0.17 | 0.15 | 0.14 | **0.32** | 0.31 | 0.29 | 0.23 | 0.31 | 0.24 | 0.21 |
 | Bugzilla | **0.38** | 0.21 | 0.07 | 0.24 | 0.19 | 0.06 | 0.14 | 0.22 | 0.35 | 0.17 |
 | Columba | **0.32** | 0.30 | 0.23 | 0.29 | 0.18 | 0.26 | 0.27 | 0.28 | 0.25 | 0.11 |
 | Postgres | **0.34** | 0.27 | 0.24 | 0.32 | 0.24 | 0.32 | 0.32 | 0.28 | 0.30 | 0.20 |
-| Equinox | **0.25** | 0.12 | 0.34 | 0.26 | 0.17 | 0.18 | 0.11 | 0.37 | 0.19 | 0.13 |
+| Equinox | 0.25 | 0.12 | 0.34 | 0.26 | 0.17 | 0.18 | 0.11 | **0.37** | 0.19 | 0.13 |
 | Jdt | **0.27** | 0.24 | 0.20 | 0.22 | 0.11 | 0.26 | 0.18 | 0.25 | 0.13 | 0.25 |
-| Lucene | **0.26** | 0.28 | 0.18 | 0.32 | 0.20 | 0.40 | 0.30 | 0.33 | 0.15 | 0.05 |
+| Lucene | 0.26 | 0.28 | 0.18 | 0.32 | 0.20 | **0.40** | 0.30 | 0.33 | 0.15 | 0.05 |
 | Mylyn | **0.23** | 0.16 | 0.16 | 0.21 | 0.12 | 0.17 | 0.15 | 0.17 | 0.20 | 0.20 |
 | Pde | **0.24** | 0.21 | 0.22 | 0.22 | 0.19 | 0.22 | 0.16 | 0.23 | 0.14 | 0.13 |
-| Ant-1.7 | **0.25** | 0.25 | 0.12 | 0.32 | 0.26 | 0.38 | 0.22 | 0.39 | 0.19 | 0.22 |
+| Ant-1.7 | 0.25 | 0.25 | 0.12 | 0.32 | 0.26 | 0.38 | 0.22 | **0.39** | 0.19 | 0.22 |
 | Camel-1.6 | **0.16** | 0.06 | 0.14 | 0.11 | 0.08 | 0.15 | 0.13 | 0.09 | 0.13 | 0.04 |
-| Jedit-4.3 | **0.13** | 0.06 | 0.07 | 0.12 | 0.16 | 0.19 | 0.12 | 0.11 | 0.08 | 0.17 |
+| Jedit-4.3 | 0.13 | 0.06 | 0.07 | 0.12 | 0.16 | **0.19** | 0.12 | 0.11 | 0.08 | 0.17 |
 | Prop-2 | **0.20** | 0.14 | 0.16 | 0.17 | 0.14 | 0.16 | 0.13 | 0.17 | 0.09 | 0.17 |
 | Velocity-1.6 | **0.31** | 0.24 | 0.29 | 0.09 | 0.21 | 0.14 | 0.11 | 0.08 | 0.22 | 0.12 |
 | Xalan-2.7 | **0.17** | 0.10 | 0.14 | 0.06 | 0.08 | 0.04 | 0.07 | 0.09 | 0.07 | 0.14 |
@@ -311,31 +531,201 @@ The main stages of PARTH are:
 | Target Project | PARTH | CFPS | 3SW-MSTL | Burak-MHD | SSE | MASTER | FEDL | MCOT-KB | MJWDEL | ManualDown |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Activemq-5.0.0 | **0.76** | 0.43 | 0.75 | 0.75 | 0.58 | 0.53 | 0.36 | 0.70 | 0.67 | 0.48 |
-| Camel-2.10.0 | **0.68** | 0.48 | 0.62 | 0.65 | 0.26 | 0.51 | 0.46 | 0.74 | 0.58 | 0.36 |
+| Camel-2.10.0 | 0.68 | 0.48 | 0.62 | 0.65 | 0.26 | 0.51 | 0.46 | **0.74** | 0.58 | 0.36 |
 | Derby-10.2.1.6 | **0.78** | 0.50 | 0.68 | 0.72 | 0.40 | 0.61 | 0.44 | 0.59 | 0.65 | 0.52 |
 | Groovy-1_5_7 | **0.81** | 0.74 | 0.75 | 0.77 | 0.63 | 0.80 | 0.72 | 0.65 | 0.66 | 0.41 |
-| Hbase-0.94.0 | **0.75** | 0.78 | 0.73 | 0.72 | 0.47 | 0.69 | 0.69 | 0.59 | 0.64 | 0.29 |
+| Hbase-0.94.0 | 0.75 | **0.78** | 0.73 | 0.72 | 0.47 | 0.69 | 0.69 | 0.59 | 0.64 | 0.29 |
 | Hive-0.10.0 | **0.75** | 0.59 | 0.69 | 0.73 | 0.49 | 0.66 | 0.52 | 0.69 | 0.67 | 0.45 |
 | Jruby-1.1 | **0.82** | 0.81 | 0.77 | 0.76 | 0.48 | 0.80 | 0.79 | 0.63 | 0.69 | 0.56 |
 | Lucene-2.3.0 | **0.68** | 0.40 | 0.64 | 0.65 | 0.46 | 0.45 | 0.39 | 0.51 | 0.62 | 0.38 |
-| Wicket-1.3.0.a-1 | **0.57** | 0.70 | 0.52 | 0.80 | 0.52 | 0.54 | 0.66 | 0.70 | 0.71 | 0.43 |
+| Wicket-1.3.0.a-1 | 0.57 | 0.70 | 0.52 | **0.80** | 0.52 | 0.54 | 0.66 | 0.70 | 0.71 | 0.43 |
 | Bugzilla | **0.64** | 0.40 | 0.53 | 0.56 | 0.52 | 0.50 | 0.55 | 0.55 | 0.58 | 0.31 |
 | Columba | **0.65** | 0.61 | 0.58 | 0.63 | 0.46 | 0.52 | 0.57 | 0.59 | 0.61 | 0.50 |
 | Postgres | **0.68** | 0.50 | 0.63 | 0.61 | 0.54 | 0.53 | 0.65 | 0.66 | 0.65 | 0.40 |
 | Equinox | **0.61** | 0.30 | 0.56 | 0.57 | 0.48 | 0.39 | 0.40 | 0.57 | 0.57 | 0.55 |
-| Jdt | **0.64** | 0.70 | 0.64 | 0.59 | 0.44 | 0.71 | 0.56 | 0.68 | 0.65 | 0.34 |
-| Lucene | **0.66** | 0.34 | 0.44 | 0.70 | 0.52 | 0.54 | 0.31 | 0.72 | 0.60 | 0.46 |
+| Jdt | 0.64 | 0.70 | 0.64 | 0.59 | 0.44 | **0.71** | 0.56 | 0.68 | 0.65 | 0.34 |
+| Lucene | 0.66 | 0.34 | 0.44 | 0.70 | 0.52 | 0.54 | 0.31 | **0.72** | 0.60 | 0.46 |
 | Mylyn | **0.63** | 0.32 | 0.58 | 0.52 | 0.39 | 0.32 | 0.47 | 0.57 | 0.60 | 0.42 |
 | Pde | **0.67** | 0.43 | 0.65 | 0.62 | 0.50 | 0.49 | 0.49 | 0.63 | 0.58 | 0.27 |
-| Ant-1.7 | **0.64** | 0.64 | 0.29 | 0.68 | 0.61 | 0.62 | 0.61 | 0.67 | 0.59 | 0.49 |
+| Ant-1.7 | 0.64 | 0.64 | 0.29 | **0.68** | 0.61 | 0.62 | 0.61 | 0.67 | 0.59 | 0.49 |
 | Camel-1.6 | **0.57** | 0.49 | 0.52 | 0.55 | 0.43 | 0.49 | 0.55 | 0.56 | 0.50 | 0.37 |
-| Jedit-4.3 | **0.53** | 0.50 | 0.62 | 0.60 | 0.57 | 0.82 | 0.63 | 0.60 | 0.54 | 0.44 |
+| Jedit-4.3 | 0.53 | 0.50 | 0.62 | 0.60 | 0.57 | **0.82** | 0.63 | 0.60 | 0.54 | 0.44 |
 | Prop-2 | **0.60** | 0.57 | 0.58 | 0.54 | 0.52 | 0.55 | 0.38 | 0.58 | 0.53 | 0.58 |
 | Velocity-1.6 | **0.64** | 0.52 | 0.62 | 0.53 | 0.55 | 0.51 | 0.54 | 0.56 | 0.58 | 0.33 |
 | Xalan-2.7 | **0.61** | 0.35 | 0.60 | 0.47 | 0.49 | 0.36 | 0.38 | 0.48 | 0.53 | 0.39 |
-| Xerces-1.4 | **0.48** | 0.41 | 0.52 | 0.46 | 0.56 | 0.33 | 0.15 | 0.54 | 0.44 | 0.50 |
+| Xerces-1.4 | 0.48 | 0.41 | 0.52 | 0.46 | **0.56** | 0.33 | 0.15 | 0.54 | 0.44 | 0.50 |
 | **Average** | **0.66** | 0.52 | 0.60 | 0.63 | 0.49 | 0.55 | 0.51 | 0.61 | 0.60 | 0.43 |
 
+
+### Comparative statistical analysis (Table IV)
+
+Each target is a paired unit; each method score is its mean over 30 repetitions. Apply Friedman across ten methods, followed by two-sided Wilcoxon signed-rank tests comparing PARTH with each baseline and Benjamini–Hochberg adjustment within each metric (α = 0.05). Average ranks use descending performance and average ranks for ties. Vargha–Delaney A12 is the probability of superiority across all cross-sample score pairs, with half-credit for equality; it is not intrinsically paired. Classify magnitudes using final two-decimal A12 values: N below 0.56, S 0.56–<0.64, M 0.64–<0.71, L ≥0.71. For paired effects use signed-rank biserial correlation: (sum positive ranks − sum negative ranks)/(sum positive + sum negative), excluding zero differences, average ranks for tied absolute differences; positive favors PARTH. Compute paired differences as PARTH minus comparator.
+
+#### Manuscript-reported Friedman tests
+
+| Metric | χ² | p-value |
+|---|---:|---:|
+| AUC | 65.82 | 1.00e-10 |
+| MCC | 63.53 | 2.78e-10 |
+| G-Mean | 92.99 | 4.09e-16 |
+
+#### Manuscript-reported pairwise comparisons (A12–magnitude; BH-adjusted p)
+
+| Comparator | AUC | MCC | G-Mean |
+| --- | --- | --- | --- |
+| CFPS | 0.67-M; 5.89e-5 | 0.64-M; 8.10e-4 | 0.78-L; 7.05e-4 |
+| 3SW-MSTL | 0.73-L; 1.19e-4 | 0.67-M; 5.43e-4 | 0.66-M; 8.77e-4 |
+| Burak-MHD | 0.64-M; 7.08e-3 | 0.60-S; 7.14e-3 | 0.59-S; 1.34e-2 |
+| SSE | 0.68-M; 2.71e-3 | 0.72-L; 2.63e-3 | 0.94-L; 1.97e-4 |
+| MASTER | 0.60-S; 1.42e-2 | 0.59-S; 4.10e-2 | 0.75-L; 8.77e-4 |
+| FEDL | 0.68-M; 5.89e-5 | 0.67-M; 2.63e-3 | 0.81-L; 6.82e-4 |
+| MCOT-KB | 0.79-L; 5.89e-5 | 0.63-S; 1.99e-2 | 0.66-M; 2.66e-2 |
+| MJWDEL | 0.75-L; 3.79e-4 | 0.74-L; 4.04e-4 | 0.69-M; 7.05e-4 |
+| ManualDown | 0.91-L; 5.89e-5 | 0.86-L; 4.04e-4 | 0.98-L; 1.97e-4 |
+
+#### Recomputed ranks and win/tie/loss (PARTH versus baseline)
+
+| Method | AUC rank | MCC rank | G-Mean rank | AUC W/T/L | MCC W/T/L | G-Mean W/T/L |
+| --- | --- | --- | --- | --- | --- | --- |
+| PARTH | 1.71 | 2.23 | 2.12 | — | — | — |
+| CFPS | 5.65 | 5.75 | 6.77 | 23/1/0 | 20/1/3 | 20/1/3 |
+| 3SW-MSTL | 6.12 | 5.60 | 4.38 | 23/0/1 | 23/0/1 | 21/1/2 |
+| Burak-MHD | 4.79 | 4.15 | 3.85 | 21/0/3 | 20/0/4 | 20/0/4 |
+| SSE | 5.81 | 6.75 | 7.42 | 20/1/3 | 20/0/4 | 22/0/2 |
+| MASTER | 4.17 | 4.40 | 6.29 | 19/1/4 | 18/0/6 | 22/0/2 |
+| FEDL | 5.54 | 6.35 | 6.88 | 23/1/0 | 20/0/4 | 22/0/2 |
+| MCOT-KB | 6.81 | 4.96 | 3.96 | 23/0/1 | 20/0/4 | 17/0/7 |
+| MJWDEL | 7.19 | 7.00 | 4.79 | 21/0/3 | 23/0/1 | 21/0/3 |
+| ManualDown | 7.21 | 7.81 | 8.54 | 24/0/0 | 22/0/2 | 23/0/1 |
+
+#### Recomputed paired differences and matched-pairs rank-biserial effects
+
+Mean/median differences are absolute score differences; rank-biserial correlation is unitless. Values below are computed from the RQ1 tables above.
+
+| Comparator | Metric | Mean Δ | Median Δ | Rank-biserial | Nonzero pairs |
+| --- | --- | --- | --- | --- | --- |
+| CFPS | AUC | 0.05 | 0.04 | 1.00 | 23 |
+| CFPS | MCC | 0.06 | 0.07 | 0.85 | 23 |
+| CFPS | G-Mean | 0.14 | 0.14 | 0.86 | 23 |
+| 3SW-MSTL | AUC | 0.06 | 0.06 | 0.93 | 24 |
+| 3SW-MSTL | MCC | 0.07 | 0.06 | 0.88 | 24 |
+| 3SW-MSTL | G-Mean | 0.06 | 0.05 | 0.81 | 23 |
+| Burak-MHD | AUC | 0.03 | 0.04 | 0.66 | 24 |
+| Burak-MHD | MCC | 0.04 | 0.03 | 0.65 | 24 |
+| Burak-MHD | G-Mean | 0.03 | 0.04 | 0.58 | 24 |
+| SSE | AUC | 0.05 | 0.05 | 0.75 | 23 |
+| SSE | MCC | 0.08 | 0.09 | 0.73 | 24 |
+| SSE | G-Mean | 0.17 | 0.16 | 0.96 | 24 |
+| MASTER | AUC | 0.03 | 0.02 | 0.62 | 23 |
+| MASTER | MCC | 0.04 | 0.03 | 0.48 | 24 |
+| MASTER | G-Mean | 0.11 | 0.13 | 0.80 | 24 |
+| FEDL | AUC | 0.05 | 0.04 | 1.00 | 23 |
+| FEDL | MCC | 0.07 | 0.08 | 0.74 | 24 |
+| FEDL | G-Mean | 0.15 | 0.13 | 0.86 | 24 |
+| MCOT-KB | AUC | 0.07 | 0.06 | 0.99 | 24 |
+| MCOT-KB | MCC | 0.05 | 0.06 | 0.56 | 24 |
+| MCOT-KB | G-Mean | 0.05 | 0.05 | 0.49 | 24 |
+| MJWDEL | AUC | 0.07 | 0.07 | 0.87 | 24 |
+| MJWDEL | MCC | 0.09 | 0.10 | 0.94 | 24 |
+| MJWDEL | G-Mean | 0.06 | 0.06 | 0.83 | 24 |
+| ManualDown | AUC | 0.09 | 0.07 | 1.00 | 24 |
+| ManualDown | MCC | 0.14 | 0.13 | 0.91 | 24 |
+| ManualDown | G-Mean | 0.23 | 0.26 | 0.99 | 24 |
+
+#### Recomputed statistical checks from the supplied target tables
+
+| Metric | χ² | p-value |
+| --- | --- | --- |
+| AUC | 65.82 | 1.00e-10 |
+| MCC | 63.53 | 2.78e-10 |
+| G-Mean | 92.99 | 4.09e-16 |
+
+All three Friedman results, all 27 two-sided Wilcoxon/BH adjusted p-values (asymptotic calculation, no continuity correction, direct input score vectors), and all 27 A12 values reproduce manuscript Table IV at its displayed precision. The rounded A12 magnitudes follow the agreed two-decimal convention. This verifies the statistical calculations on the supplied target means, not the underlying prediction runs.
+
+#### PARTH variability
+
+| Aggregation basis | AUC SD | MCC SD | G-Mean SD | 
+| --- | --- | --- | --- | 
+| Across 24 target means | 0.06 | 0.11 | 0.09 |
+| Across 720 runs | 0.10 | 0.14 | 0.10 | 
+| Mean of 24 within-project SDs | 0.02 | 0.03 | 0.03 |
+
+The reported pooled SDs at original supplied precision are 0.1040/0.1415/0.0967; mean within-project SDs are 0.0233/0.0324/0.0290. These are not confidence intervals. The underlying 720 run records and SD convention are required to verify those two rows. Project tasks may share source projects; nominal significance is interpreted cautiously. No run-level SD is claimed for other methods.
+
+#### Dataset-family descriptive robustness (recomputed)
+
+| Family | Targets | Method | AUC | MCC | G-Mean |
+| --- | --- | --- | --- | --- | --- |
+| JIRA | 9 | PARTH | 0.85 | 0.38 | 0.73 |
+| JIRA | 9 | CFPS | 0.81 | 0.33 | 0.60 |
+| JIRA | 9 | 3SW-MSTL | 0.80 | 0.32 | 0.68 |
+| JIRA | 9 | Burak-MHD | 0.82 | 0.33 | 0.73 |
+| JIRA | 9 | SSE | 0.81 | 0.30 | 0.48 |
+| JIRA | 9 | MASTER | 0.81 | 0.34 | 0.62 |
+| JIRA | 9 | FEDL | 0.82 | 0.33 | 0.56 |
+| JIRA | 9 | MCOT-KB | 0.75 | 0.29 | 0.64 |
+| JIRA | 9 | MJWDEL | 0.76 | 0.25 | 0.65 |
+| JIRA | 9 | ManualDown | 0.69 | 0.18 | 0.43 |
+| Kamei | 3 | PARTH | 0.76 | 0.35 | 0.66 |
+| Kamei | 3 | CFPS | 0.75 | 0.26 | 0.50 |
+| Kamei | 3 | 3SW-MSTL | 0.63 | 0.18 | 0.58 |
+| Kamei | 3 | Burak-MHD | 0.68 | 0.28 | 0.60 |
+| Kamei | 3 | SSE | 0.68 | 0.20 | 0.51 |
+| Kamei | 3 | MASTER | 0.70 | 0.21 | 0.52 |
+| Kamei | 3 | FEDL | 0.73 | 0.24 | 0.59 |
+| Kamei | 3 | MCOT-KB | 0.65 | 0.26 | 0.60 |
+| Kamei | 3 | MJWDEL | 0.69 | 0.30 | 0.61 |
+| Kamei | 3 | ManualDown | 0.70 | 0.16 | 0.40 |
+| AEEEM | 5 | PARTH | 0.73 | 0.25 | 0.64 |
+| AEEEM | 5 | CFPS | 0.69 | 0.20 | 0.42 |
+| AEEEM | 5 | 3SW-MSTL | 0.69 | 0.22 | 0.57 |
+| AEEEM | 5 | Burak-MHD | 0.71 | 0.25 | 0.60 |
+| AEEEM | 5 | SSE | 0.68 | 0.16 | 0.47 |
+| AEEEM | 5 | MASTER | 0.71 | 0.25 | 0.49 |
+| AEEEM | 5 | FEDL | 0.68 | 0.18 | 0.45 |
+| AEEEM | 5 | MCOT-KB | 0.68 | 0.27 | 0.63 |
+| AEEEM | 5 | MJWDEL | 0.65 | 0.16 | 0.60 |
+| AEEEM | 5 | ManualDown | 0.68 | 0.15 | 0.41 |
+| PROMISE | 7 | PARTH | 0.72 | 0.20 | 0.58 |
+| PROMISE | 7 | CFPS | 0.65 | 0.11 | 0.50 |
+| PROMISE | 7 | 3SW-MSTL | 0.67 | 0.15 | 0.54 |
+| PROMISE | 7 | Burak-MHD | 0.69 | 0.14 | 0.55 |
+| PROMISE | 7 | SSE | 0.69 | 0.15 | 0.53 |
+| PROMISE | 7 | MASTER | 0.73 | 0.17 | 0.53 |
+| PROMISE | 7 | FEDL | 0.66 | 0.12 | 0.46 |
+| PROMISE | 7 | MCOT-KB | 0.69 | 0.15 | 0.57 |
+| PROMISE | 7 | MJWDEL | 0.69 | 0.13 | 0.53 |
+| PROMISE | 7 | ManualDown | 0.69 | 0.14 | 0.44 |
+
+
+#### Dataset-selection and high-prevalence robustness (R3Q3; recomputed)
+
+These are post-hoc reaggregations of existing target results; no source pools are changed and no models are retrained.
+
+| Scope | Method | AUC | MCC | G-Mean |
+| --- | --- | --- | --- | --- |
+| 21 targets (exclude Kamei) | PARTH | 0.78 | 0.29 | 0.66 |
+| 21 targets (exclude Kamei) | CFPS | 0.73 | 0.23 | 0.52 |
+| 21 targets (exclude Kamei) | 3SW-MSTL | 0.73 | 0.24 | 0.61 |
+| 21 targets (exclude Kamei) | Burak-MHD | 0.75 | 0.25 | 0.64 |
+| 21 targets (exclude Kamei) | SSE | 0.74 | 0.21 | 0.49 |
+| 21 targets (exclude Kamei) | MASTER | 0.76 | 0.26 | 0.56 |
+| 21 targets (exclude Kamei) | FEDL | 0.73 | 0.23 | 0.50 |
+| 21 targets (exclude Kamei) | MCOT-KB | 0.71 | 0.24 | 0.62 |
+| 21 targets (exclude Kamei) | MJWDEL | 0.71 | 0.19 | 0.60 |
+| 21 targets (exclude Kamei) | ManualDown | 0.68 | 0.16 | 0.43 |
+| 22 targets (exclude Xalan and Xerces) | PARTH | 0.78 | 0.31 | 0.67 |
+| 22 targets (exclude Xalan and Xerces) | CFPS | 0.74 | 0.25 | 0.53 |
+| 22 targets (exclude Xalan and Xerces) | 3SW-MSTL | 0.72 | 0.24 | 0.61 |
+| 22 targets (exclude Xalan and Xerces) | Burak-MHD | 0.75 | 0.27 | 0.65 |
+| 22 targets (exclude Xalan and Xerces) | SSE | 0.74 | 0.22 | 0.49 |
+| 22 targets (exclude Xalan and Xerces) | MASTER | 0.76 | 0.27 | 0.57 |
+| 22 targets (exclude Xalan and Xerces) | FEDL | 0.74 | 0.24 | 0.53 |
+| 22 targets (exclude Xalan and Xerces) | MCOT-KB | 0.71 | 0.25 | 0.62 |
+| 22 targets (exclude Xalan and Xerces) | MJWDEL | 0.71 | 0.21 | 0.61 |
+| 22 targets (exclude Xalan and Xerces) | ManualDown | 0.69 | 0.16 | 0.42 |
+
+Final response-sheet summaries: 21 targets: PARTH 0.78/0.29/0.66 versus best competing 0.76/0.26/0.64; 22 targets: PARTH 0.78/0.31/0.67 versus best competing 0.76/0.27/0.65. Best competing values may belong to different methods. 
 
 ## RQ2: Contribution of PARTH Components
 
@@ -371,7 +761,7 @@ The RQ2 experiments use the same 24 target projects from JIRA, Kamei, AEEEM, and
 | Pooled preprocessed features; project/class-balanced weights | `Project-Class-Balanced-RF` | `Project-Class-Balanced-LR` |
 | Complete PARTH representation and source weights | `PARTH-RF` | `PARTH-LR` |
 
-These comparisons evaluate classifier dependence while preserving the complete GB-based PARTH method as the reference. The full-source GB pooling comparisons are reported separately in RQ4 to avoid duplication. All comparisons here are descriptive aggregates; statistical significance is not inferred without paired run-level analyses.
+These comparisons evaluate classifier dependence while preserving the complete GB-based PARTH method as the reference. The full-source GB pooling comparisons are reported separately in RQ4 to avoid duplication. All comparisons here are descriptive aggregates.
 
 ### Average Performance
 
@@ -384,7 +774,7 @@ These comparisons evaluate classifier dependence while preserving the complete G
 | w/o Reciprocal | 0.74 | 0.24 | 0.60 |
 | w/o Alignment | 0.75 | 0.26 | 0.62 |
 | w/o Hypergraph | 0.74 | 0.26 | 0.62 |
-| w/o Weighting | 0.74 | 0.26 | 0.63 |
+| w/o Weighting | 0.75 | 0.26 | 0.63 |
 | Project Weight Only | 0.75 | 0.27 | 0.64 |
 | Class Weight Only | 0.75 | 0.27 | 0.64 |
 | Confidence Weight Only | 0.75 | 0.27 | 0.64 |
@@ -413,7 +803,6 @@ These comparisons evaluate classifier dependence while preserving the complete G
 
 **Classifier controls.** Full PARTH retains the original **Gradient Boosting (GB)** classifier and achieves approximately **0.776/0.295/0.661** for mean AUC/MCC/G-Mean. Under matched RF and LR classifiers, PARTH-based configurations outperform their corresponding pooled and project/class-balanced controls on average. **PARTH-RF** (approximately **0.773/0.292/0.658**) and **PARTH-LR** (approximately **0.765/0.280/0.652**) are supplementary classifier-substitution experiments; they do not change the original GB-based PARTH method. The benefits vary across individual targets.
 
-*Numerical precision:* The 24-project averages are calculated from the underlying workbook values before rounding. Individual target scores and displayed aggregate values below are rounded **independently to two decimal places**. Thus, a tie at displayed precision (e.g., the G-Mean of PARTH and PARTH-RF, both shown as 0.66) does not imply that their full-precision averages are equal.
 
 ### Target-Level AUC Results
 
@@ -443,7 +832,7 @@ These comparisons evaluate classifier dependence while preserving the complete G
 | Velocity-1.6 | **0.75** | 0.69 | 0.71 | 0.71 | 0.70 | 0.72 | 0.71 | 0.71 | 0.74 | 0.73 | 0.72 | **0.75** | 0.74 | 0.73 | 0.74 | 0.73 | 0.71 | 0.71 | 0.73 | 0.71 | 0.73 | 0.64 | 0.67 | 0.67 | 0.69 |
 | Xalan-2.7 | 0.72 | 0.68 | 0.69 | 0.69 | 0.69 | 0.69 | 0.69 | 0.69 | 0.71 | 0.70 | 0.70 | 0.71 | 0.71 | 0.70 | 0.71 | 0.71 | 0.70 | **0.73** | 0.69 | **0.73** | 0.71 | 0.69 | 0.69 | 0.72 | 0.70 |
 | Xerces-1.4 | **0.69** | 0.64 | 0.66 | 0.66 | 0.65 | 0.66 | 0.66 | 0.66 | 0.66 | 0.67 | 0.66 | 0.67 | 0.67 | 0.68 | **0.69** | 0.64 | **0.69** | 0.65 | 0.66 | 0.68 | 0.68 | 0.59 | 0.57 | 0.65 | 0.64 |
-| **Average** | **0.78** | 0.73 | 0.74 | 0.74 | 0.74 | 0.75 | 0.74 | 0.74 | 0.75 | 0.75 | 0.75 | 0.77 | 0.76 | 0.76 | 0.76 | 0.75 | 0.75 | 0.75 | 0.76 | 0.76 | 0.77 | 0.72 | 0.72 | 0.74 | 0.75 |
+| **Average** | **0.78** | 0.73 | 0.74 | 0.74 | 0.74 | 0.75 | 0.74 | 0.75 | 0.75 | 0.75 | 0.75 | 0.77 | 0.76 | 0.76 | 0.76 | 0.75 | 0.75 | 0.75 | 0.76 | 0.76 | 0.77 | 0.72 | 0.72 | 0.74 | 0.75 |
 
 ### Target-Level MCC Results
 
@@ -505,14 +894,6 @@ These comparisons evaluate classifier dependence while preserving the complete G
 | Xerces-1.4 | **0.48** | 0.36 | 0.44 | 0.44 | 0.43 | 0.44 | 0.44 | 0.45 | 0.45 | 0.44 | **0.48** | 0.45 | **0.48** | 0.47 | 0.46 | 0.40 | 0.45 | 0.46 | 0.41 | **0.48** | 0.44 | 0.40 | 0.32 | 0.47 | 0.42 |
 | **Average** | **0.66** | 0.56 | 0.62 | 0.62 | 0.60 | 0.62 | 0.62 | 0.63 | 0.64 | 0.64 | 0.64 | 0.65 | 0.65 | 0.65 | 0.63 | 0.63 | 0.63 | 0.63 | 0.63 | 0.65 | **0.66** | 0.54 | 0.54 | 0.58 | 0.59 |
 
-### Reproducibility and Interpretation Notes
-
-- **Primary implementation:** Original PARTH = complete project-aware reciprocal partial transport, alignment, hypergraph propagation, source-instance weighting, and **Gradient Boosting (GB)**. RF and LR are classifier substitution experiments only.
-- **Experimental scope:** 24 target projects; 25 RQ2 configurations in total, including full PARTH, the seven original ablations, six additional intermediate weighting combinations, five representation controls, and six additional RF/LR classifier controls. The `w/o Weighting` configuration supplies the uniform-weight corner of the factorial design, and full PARTH supplies the three-factor corner.
-- **Reported evidence:** The tables above present 24 target-specific means and the aggregate means for AUC, MCC, and G-Mean.
-- **Run-level audit:** The summary workbook and this README excerpt do not independently document the 30 individual repetition records, solver feasibility diagnostics, standard deviations, or paired uncertainty intervals. Those should be retained with the execution manifest and run-level artifacts and verified before making reproducibility or statistical-significance claims.
-- **Scope of inference:** Differences are descriptive aggregates unless accompanied by separately verified statistical analyses. Report project-level exceptions and avoid claiming that every ablation or classifier alternative loses on every target.
-
 
 
 ## RQ3: Confidence-Based Source-Context Prioritization
@@ -525,7 +906,7 @@ RQ3 examines whether the label-free source-context confidence learned by PARTH i
 
 **Gradient Boosting (GB) remains PARTH's original classifier.** RQ3 does not substitute the classifier, change the proposed transport or hypergraph equations, tune parameters using target labels, or alter the source-project selection protocol. Context-retention experiments compare different rankings of the **same source contexts**. The transport calculation is performed before context restriction; the selected source-context instances and their induced relations are then retained for the downstream representation/prediction procedure. The complete source-context pool at **100% retention** gives the original PARTH configuration.
 
-The experiment driver defines **33 named configurations**: full PARTH; seven ranking methods at four retention budgets (28 configurations); three alternative relation-matching rules; and one low-confidence retention control. This implies **33 × 24 × 30 = 23,760 planned configuration–target–repetition records**.
+The reported RQ3 experiment design comprises **33 named configurations**: full PARTH; seven ranking methods at four retention budgets (28 configurations); three alternative relation-matching rules; and one low-confidence retention control. This implies **33 × 24 × 30 = 23,760 planned configuration–target–repetition records**.
 ### Confidence and Matching Definitions
 
 Let $\Pi_{ij}$ denote the partial-transport mass assigned from source context $i$ to target context $j$, and let $a_i$ and $b_j$ denote their respective available masses. The original two-sided reciprocal support is
@@ -559,7 +940,6 @@ The ranking study retains the **top 25%, 50%, 75%, or 100% of source contexts** 
 
 #### Alternative relation-matching methods
 
-The matching controls change the rules used to retain source–target *relations*; they are **not** the same experiment as changing the source-context ranking while holding reciprocal matching fixed.
 
 | Matching configuration | Controlled intervention |
 |---|---|
@@ -570,7 +950,7 @@ The matching controls change the rules used to retain source–target *relations
 
 ### A. Context-Retention and Alternative-Ranking Results
 
-The first three ranking methods (PARTH confidence, centroid distance, and random) are shown in **manuscript Figure 3** and summarized at 50% retention in **manuscript Table V**. The additional four rankings are replication-package comparisons. Values below are the **reported macro-average results across the 24 target projects**, not an independent reconstruction from run-level records.
+The first three ranking methods (PARTH confidence, centroid distance, and random) are shown in **manuscript Figure 3** and summarized at 50% retention in **manuscript Table V**. The additional four rankings are replication-package comparisons. 
 
 | Retention | Ranking method | AUC | MCC | G-Mean |
 |---|---|---:|---:|---:|
@@ -698,14 +1078,149 @@ The observed mean prevalence discrepancy is **0.245 for retained pairs** versus 
 | PROMISE | 7 | -0.09177 |
 | **Overall (target-weighted)** | **24** | **-0.21612** |
 
-The association is more negative for **AEEEM** and **Kamei** and weaker for **JIRA** and **PROMISE**. The target-count-weighted mean of the displayed family correlations is approximately -0.21612, matching the overall result at reported precision. Dataset-family variation and the reuse of source projects across related target tasks warrant caution when interpreting nominal project-level tests.
 
-### Interpretation and Relationship to the Manuscript
+## RQ4: Multi-source effectiveness
 
-The **RQ3 analysis** shows that learned PARTH confidence retains more predictive performance than centroid-distance or random ranking at 25%, 50%, and 75% retention. **The additional rankings** show that some transport-based scores are equally effective or better for particular budgets or metrics, so no universal ranking dominance is claimed. **The alternative matching controls** support the original reciprocal relation-selection design on the reported average AUC, MCC, and G-Mean values. **The high-versus-low confidence comparison** provides additional descriptive support, particularly for G-Mean. **The post-hoc diagnostic** shows that stronger support is modestly associated with smaller defect-prevalence gaps and that retained relations exhibit smaller gaps than rejected relations on average.
+**RQ4:** How does the number of target-compatible source projects influence PARTH, and how does it compare with simpler multi-source integration strategies?
 
-### Reproducibility and Verification Notes
-- **Evaluation units:** The manuscript uses 24 target-project means, normally computed over 30 repetitions per target. The reported confidence intervals for the diagnostic correlations and retained/rejected differences use 24 and 23 target-level observations, respectively; context pairs or repeated runs should not be treated as independent target projects.
-- **Run-level exports:** The replication implementation supports `Overall`, `By_target`, `Run_results`, `Failures`, and RQ3-specific `Label_compatibility`, `Context_pairs_seed0`, and `Project_diagnostics` records. Verify completed counts, numerical mode, dataset identifiers, seed pairing, context IDs, and the reasons for invalid diagnostic observations against these outputs before claiming full execution-level reproduction.
+For each target, rank the eligible within-family source projects by maximum mean discrepancy (MMD) to unlabeled target features. Use nested top-K source budgets, K=1,2,3,4; cap K at the available source count. Kamei therefore has identical K=2,3,4 results; AEEEM has all sources at K=4. MMD is only a source-budget selection control, not a component of original PARTH. PGB (Pooled-GB) uses combined preprocessed sources with uniform weights; PBGB (Project-Balanced-GB) uses the same features with project/class-balanced weights. Both use original GB. Full PARTH uses all sources in the family. No target labels are used for source ranking. The target-level MCC table is transcribed from the finalized manuscript Table VI rather than older inconsistent workbooks.
+
+| Target | PARTH | K=1 | K=2 | K=3 | K=4 | PGB | PBGB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Activemq-5.0.0 | 0.38 | 0.24 | 0.28 | 0.33 | 0.34 | 0.27 | 0.30 |
+| Camel-2.10.0 | 0.26 | 0.17 | 0.20 | 0.23 | 0.24 | 0.19 | 0.21 |
+| Derby-10.2.1.6 | 0.52 | 0.34 | 0.39 | 0.44 | 0.46 | 0.38 | 0.41 |
+| Groovy-1_5_7 | 0.34 | 0.21 | 0.25 | 0.28 | 0.30 | 0.24 | 0.26 |
+| Hbase-0.94.0 | 0.42 | 0.27 | 0.31 | 0.36 | 0.38 | 0.31 | 0.33 |
+| Hive-0.10.0 | 0.43 | 0.30 | 0.33 | 0.37 | 0.41 | 0.29 | 0.32 |
+| Jruby-1.1 | 0.43 | 0.26 | 0.31 | 0.36 | 0.40 | 0.33 | 0.34 |
+| Lucene-2.3.0 | 0.48 | 0.31 | 0.36 | 0.40 | 0.43 | 0.35 | 0.38 |
+| Wicket-1.3.0.a-1 | 0.17 | 0.10 | 0.12 | 0.10 | 0.10 | 0.11 | 0.12 |
+| Bugzilla | 0.38 | 0.30 | 0.38 | 0.38 | 0.38 | 0.31 | 0.33 |
+| Columba | 0.32 | 0.27 | 0.32 | 0.32 | 0.32 | 0.26 | 0.29 |
+| Postgres | 0.34 | 0.29 | 0.34 | 0.34 | 0.34 | 0.30 | 0.31 |
+| Equinox | 0.25 | 0.18 | 0.22 | 0.24 | 0.25 | 0.20 | 0.22 |
+| Jdt | 0.27 | 0.22 | 0.24 | 0.25 | 0.27 | 0.21 | 0.23 |
+| Lucene | 0.26 | 0.23 | 0.25 | 0.25 | 0.26 | 0.23 | 0.24 |
+| Mylyn | 0.23 | 0.17 | 0.20 | 0.22 | 0.23 | 0.18 | 0.20 |
+| Pde | 0.24 | 0.18 | 0.22 | 0.23 | 0.24 | 0.18 | 0.20 |
+| Ant-1.7 | 0.25 | 0.22 | 0.23 | 0.24 | 0.25 | 0.21 | 0.23 |
+| Camel-1.6 | 0.16 | 0.15 | 0.16 | 0.17 | 0.18 | 0.14 | 0.16 |
+| Jedit-4.3 | 0.13 | 0.11 | 0.12 | 0.13 | 0.13 | 0.11 | 0.12 |
+| Prop-2 | 0.20 | 0.18 | 0.19 | 0.20 | 0.21 | 0.17 | 0.19 |
+| Velocity-1.6 | 0.31 | 0.28 | 0.29 | 0.30 | 0.31 | 0.27 | 0.29 |
+| Xalan-2.7 | 0.17 | 0.15 | 0.15 | 0.17 | 0.16 | 0.15 | 0.17 |
+| Xerces-1.4 | 0.15 | 0.14 | 0.13 | 0.17 | 0.15 | 0.13 | 0.15 |
+| **Average** | **0.30** | 0.22 | 0.25 | 0.27 | 0.28 | 0.23 | 0.25 |
+
+Average MCC rises from 0.22 to 0.25, 0.27 and 0.28 with K=1–4, with full PARTH at 0.30. Balancing projects and classes improves PGB from 0.23 to 0.25. Full PARTH has the highest average, but not every target improves monotonically. Camel-1.6 K=4 (0.18 vs 0.16), Prop-2 K=4 (0.21 vs 0.20), and Xerces-1.4 K=3 (0.17 vs 0.15) outperform the full configuration. These observations are compatible with negative transfer but do not identify its cause. See manuscript Section V-D and R2Q11. Retain source rankings, per-target budget membership, actual MMD configuration, run records and the script generating Table VI.
+
+## Supplementary parameter sensitivity
+
+| Parameter | Tested | Default | AUC | MCC | G-Mean | Δ AUC | Δ MCC | Δ G-Mean |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| gamma | 0 | 0.5 | 0.76 | 0.28 | 0.64 | -0.02 | -0.02 | -0.02 |
+| gamma | 0.25 | 0.5 | 0.78 | 0.29 | 0.65 | 0.00 | -0.01 | -0.01 |
+| gamma | 0.5 | 0.5 | 0.78 | 0.30 | 0.66 | 0.00 | 0.00 | 0.00 |
+| gamma | 0.75 | 0.5 | 0.79 | 0.30 | 0.66 | +0.01 | 0.00 | 0.00 |
+| gamma | 1 | 0.5 | 0.77 | 0.28 | 0.65 | -0.01 | -0.02 | -0.01 |
+| transported_mass | 0.4 | 0.8 | 0.75 | 0.27 | 0.63 | -0.03 | -0.03 | -0.03 |
+| transported_mass | 0.6 | 0.8 | 0.77 | 0.29 | 0.65 | -0.01 | -0.01 | -0.01 |
+| transported_mass | 0.8 | 0.8 | 0.78 | 0.30 | 0.66 | 0.00 | 0.00 | 0.00 |
+| transported_mass | 0.9 | 0.8 | 0.77 | 0.29 | 0.65 | -0.01 | -0.01 | -0.01 |
+| transported_mass | 1 | 0.8 | 0.74 | 0.26 | 0.62 | -0.04 | -0.04 | -0.04 |
+| ot_epsilon | 0.0125 | 0.05 | 0.76 | 0.27 | 0.64 | -0.02 | -0.03 | -0.02 |
+| ot_epsilon | 0.025 | 0.05 | 0.78 | 0.30 | 0.66 | 0.00 | 0.00 | 0.00 |
+| ot_epsilon | 0.05 | 0.05 | 0.78 | 0.30 | 0.66 | 0.00 | 0.00 | 0.00 |
+| ot_epsilon | 0.1 | 0.05 | 0.78 | 0.29 | 0.65 | 0.00 | -0.01 | -0.01 |
+| ot_epsilon | 0.2 | 0.05 | 0.76 | 0.28 | 0.64 | -0.02 | -0.02 | -0.02 |
+| reciprocal_top_l | 1 | 2 | 0.77 | 0.28 | 0.65 | -0.01 | -0.02 | -0.01 |
+| reciprocal_top_l | 2 | 2 | 0.78 | 0.30 | 0.66 | 0.00 | 0.00 | 0.00 |
+| reciprocal_top_l | 3 | 2 | 0.79 | 0.31 | 0.67 | +0.01 | +0.01 | +0.01 |
+| reciprocal_top_l | 4 | 2 | 0.78 | 0.29 | 0.65 | 0.00 | -0.01 | -0.01 |
+| reciprocal_top_l | 5 | 2 | 0.77 | 0.28 | 0.64 | -0.01 | -0.02 | -0.02 |
+| rho | 0 | 0.1 | 0.77 | 0.28 | 0.65 | -0.01 | -0.02 | -0.01 |
+| rho | 0.05 | 0.1 | 0.78 | 0.30 | 0.66 | 0.00 | 0.00 | 0.00 |
+| rho | 0.1 | 0.1 | 0.78 | 0.30 | 0.66 | 0.00 | 0.00 | 0.00 |
+| rho | 0.2 | 0.1 | 0.78 | 0.29 | 0.66 | 0.00 | -0.01 | 0.00 |
+| rho | 0.3 | 0.1 | 0.76 | 0.27 | 0.64 | -0.02 | -0.03 | -0.02 |
+| alignment_alpha | 0 | 1 | 0.75 | 0.26 | 0.62 | -0.03 | -0.04 | -0.04 |
+| alignment_alpha | 0.25 | 1 | 0.76 | 0.27 | 0.63 | -0.02 | -0.03 | -0.03 |
+| alignment_alpha | 0.5 | 1 | 0.77 | 0.28 | 0.64 | -0.01 | -0.02 | -0.02 |
+| alignment_alpha | 0.75 | 1 | 0.78 | 0.29 | 0.66 | 0.00 | -0.01 | 0.00 |
+| alignment_alpha | 1 | 1 | 0.78 | 0.30 | 0.66 | 0.00 | 0.00 | 0.00 |
+| eta_min | 0.1 | 0.1 | 0.78 | 0.30 | 0.66 | 0.00 | 0.00 | 0.00 |
+| eta_min | 0.25 | 0.1 | 0.78 | 0.30 | 0.66 | 0.00 | 0.00 | 0.00 |
+| eta_min | 0.5 | 0.1 | 0.78 | 0.29 | 0.65 | 0.00 | -0.01 | -0.01 |
+| eta_min | 0.75 | 0.1 | 0.77 | 0.29 | 0.65 | -0.01 | -0.01 | -0.01 |
+| eta_min | 1 | 0.1 | 0.77 | 0.28 | 0.65 | -0.01 | -0.02 | -0.01 |
+| context_factor | 0.5 | 1 | 0.76 | 0.28 | 0.64 | -0.02 | -0.02 | -0.02 |
+| context_factor | 0.75 | 1 | 0.77 | 0.29 | 0.65 | -0.01 | -0.01 | -0.01 |
+| context_factor | 1 | 1 | 0.78 | 0.30 | 0.66 | 0.00 | 0.00 | 0.00 |
+| context_factor | 1.5 | 1 | 0.78 | 0.30 | 0.66 | 0.00 | 0.00 | 0.00 |
+| context_factor | 2 | 1 | 0.77 | 0.28 | 0.64 | -0.01 | -0.02 | -0.02 |
+
+Moderate variations generally preserve competitive results. Top-3 achieves 0.79/0.31/0.67, slightly exceeding top-2; γ=0.75 also gives AUC 0.79. The fixed default is not claimed to be globally optimal. Full transport, no alignment and no confidence weighting correspond conceptually to RQ2 controls; preserve actual configuration records and confirm equivalence. The 40 rows include repeated default settings; they do not establish 40 unique parameter vectors or verify 28,800 successful runs. Archive target/run outputs, failures and solver diagnostics before claiming execution reproduction.
+
+## Additional evaluation metrics
+
+| Metric | Reported mean |
+|---|---:|
+| Average precision (AP) | 0.48 |
+| Precision | 0.38 |
+| Recall | 0.64 |
+| FPR | 0.28 |
+
+These are the finalized supplementary summaries (not independently regenerated from prediction logs). The reported means are retained at the agreed precision. The supplied runner calculates AP using `average_precision_score`, precision/recall/FPR from confusion counts at threshold 0.5, and exports these quantities with TP, TN, FP and FN in `Full_PARTH_Results.xlsx`. For the same run, G-Mean = sqrt(recall × (1−FPR)); for averaged runs, mean G-Mean is at most sqrt(mean recall × (1−mean FPR)). AP cannot be inferred from AUC, nor can recall and FPR be uniquely inferred from G-Mean. The historical supplementary table and its original predictions/confusion matrices are needed to establish the provenance of the reported means; no reconstructed rates are presented as independent measurements.
+
+## Computational evaluation
+
+| Method | Execution time (s) | Peak memory (MB) |
+|---|---:|---:|
+| ManualDown | 0.02 | 208.00 |
+| Burak-MHD | 1.24 | 465.00 |
+| MASTER | 4.97 | 311.00 |
+| 3SW-MSTL | 10.01 | 387.00 |
+| CFPS | 47.24 | 425.00 |
+| MJWDEL | 7.29 | 875.00 |
+| MCOT-KB | 65.00 | 962.00 |
+| FEDL | 153.00 | 1,726.00 |
+| SSE | 115.00 | 1,996.00 |
+| PARTH (Proposed) | **10.08** | **364.62** |
+
+### PARTH stage-wise runtime
+
+| PARTH stage | Average time (s) |
+|---|---:|
+| Preprocessing | 0.054347 |
+| Context construction | 0.437250 |
+| Mass and cost computation | 0.000263 |
+| Optimal transport | 0.039043 |
+| Reciprocal matching | 0.000239 |
+| Alignment | 0.001341 |
+| Incidence construction | 0.009404 |
+| Propagation | 0.006631 |
+| Weight computation | 0.000432 |
+| Classifier training | 9.525885 |
+| Prediction | 0.003467 |
+| **Reported total measured execution time** | **10.079827** |
+
+Classifier training accounts for approximately 94.50% of the reported 10.079827 s total, context construction 4.34%, and optimal transport 0.39%. The eleven listed stage means sum to 10.078302 s; the 0.001525 s difference is not assigned to an unmeasured stage. PARTH is comparable in runtime to 3SW-MSTL and less resource-intensive than MCOT-KB, FEDL and SSE in this reported benchmark; simpler methods can be faster. Do not interpret this as universal computational superiority.
+
+### Experimental environment and profiling protocol
+
+**Experimental environment:** The experiments were implemented in Python using PyTorch and scikit-learn and executed via Visual Studio Code on a Windows 11 workstation equipped with an AMD Ryzen 9 9950X CPU and 64 GB RAM. Exact historical package versions and accelerator usage are not established by the supplied code.
+
+**Profiling implemented in the supplied PARTH runner:** wall-clock time via `time.perf_counter()`, including fold preprocessing and model construction/training/prediction, excluding post-hoc metrics, disk exports and initial dataset loading. Peak resident set size (RSS) is sampled for the current process using `psutil` every 20 ms, including loaded data and native allocations, with initial and final samples. Reported memory columns divide bytes by 1,048,576 (MiB, although the code labels the fields `mb`); confirm the unit used in the historical benchmark table. The runner records RSS increase separately and limits numerical thread pools to one thread; cached identical configurations reuse timings. Short peaks can be missed by sampling. The code computes per-run AP, precision, recall and FPR directly from probabilities and confusion counts at threshold 0.5, and saves predictions for full runs by default. Actual historical results and comparable timing measurements for the nine baseline methods still need their run records; the runner's profiling design does not establish that the reported benchmark was measured using it.
+
+| Field | Release documentation required |
+|---|---|
+| CPU, cores/threads, RAM, GPU | Actual hardware and accelerator use for each method |
+| Operating system, Python, library versions | Actual environment and pinned dependencies |
+| Repetitions and aggregation | Target/run scope, timing repetitions, mean/median and valid count |
+| Timing boundary | Whether preprocessing, training, prediction, loading and initialization are included |
+| Memory definition | Peak RSS, allocator-based or GPU memory; MB/MiB convention and sampling procedure |
+| Fairness | Same machine/input tasks where applicable; warm-up, threading and parallelism settings |
+| Profiling artifacts | Stage timing logs and method-level memory/time records |
 
 
