@@ -545,8 +545,6 @@ The `RQ1/` directory contains the nine method-specific Python implementations:
 
 SSE was implemented using the public reference repository and published methodology, with a metric-based adaptation for the supplied datasets: metric rows are serialized for CodeBERT, and seeded synthetic path sequences are used in the structural encoders in place of source-code syntax trees. ManualDown was implemented in Python following the published prediction procedure and the available R reference. The remaining seven methods follow their published methodological descriptions. The reference repository URLs and supplied Python files identify the implementation sources; the historical reference commits are not included.
 
-**Baseline development and assessment.** As described in R3Q4, the baseline implementations were finalized through methodological examination against the original publications and preliminary numerical consistency checks across selected benchmark projects. Method-specific preprocessing, learning procedures, classifier configurations and reported parameter settings were retained wherever specified and applicable. Comparable predictive performance across the majority of the examined projects, together with methodological consistency, guided finalization of the Python implementations.
-
 **Method-specific execution interfaces.** The following callable prediction functions are defined in `RQ1/`. Use the documented input preparation and keyword arguments when integrating them through the common adapter interface. Hyphenated filenames can be imported using `importlib.util.spec_from_file_location`.
 
 | File in `RQ1/` | Entry point | Integration consideration |
