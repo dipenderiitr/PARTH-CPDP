@@ -527,8 +527,6 @@ python -c "import hashlib; from pathlib import Path; [print(hashlib.sha256(p.rea
 
 Following Section III-B, `Dataset_Utils.py` aligns shared metrics within each family, fits median imputation and zero-variance filtering on pooled source data, and applies the fitted transformations to the target. PARTH performs project-balanced standardization. The defect-label columns are `RealBug` (JIRA), `bug` (Kamei and PROMISE), and `bugs` (AEEEM). Positive defect counts are mapped to 1 and non-positive counts to 0.
 
-Table II reports the benchmark metric inventory. The supplied CSVs and loader define the inputs for new executions: the full-source folds contain 64 JIRA, 14 Kamei, 14 AEEEM and 20 PROMISE features. JIRA's substring filter removes `CountDeclMethodDefault`; Kamei retains `transactionid` and excludes `fix` and `commitdate`; the AEEEM CSVs contain a reduced change-history schema rather than the full 61-metric inventory. The full-feature AEEEM files and original feature preparation are required for exact reproduction of experiments using the full benchmark metric inventory. Each execution exports the retained feature names in `DATASET_INVENTORY/Folds.csv`. All 24 supplied projects match the instance counts and defect proportions in Table II.
-
 ## RQ1: Comparison with Existing CPDP Methods
 
 The `RQ1/` directory contains the nine method-specific Python implementations:
