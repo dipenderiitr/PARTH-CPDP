@@ -10,23 +10,29 @@ PARTH is designed for settings in which a target software project has little or 
 
 *Project-Aware Reciprocal Transport Hypergraphs for Multi-Source Cross-Project Defect Prediction*, Dipender Singh and Sandeep Kumar. Repository: <https://github.com/dipenderiitr/PARTH-CPDP>.
 
-The manuscript defines the primary methodology and results; the author response describes the supplementary analyses. The tables in this document retain those reported results. Statistics labeled **recomputed** are calculated from the displayed two-decimal target-level RQ1 scores, rather than from new prediction runs.
+This repository accompanies the revised manuscript and point-by-point reviewer responses. It contains the PARTH implementation, nine baseline implementations, 24 benchmark datasets, controlled experiment scripts, statistical analysis procedures and detailed reported numerical results.
 
-**Replication material.** This README documents the reported results, experimental configurations, repository structure and execution workflow. Newly generated outputs are kept separate from the reported results.
+**Reading and execution guide.** The reported results are preserved in this README. The reference-statistics workflow recomputes comparative statistics from the displayed target-level RQ1 scores. Fresh executions generate separate, seed-level results, predictions and execution metadata. The reference workflow verifies calculations on the supplied scores; it does not retrain the models or reconstruct historical run records.
 
 ### Navigation
 
-- [Replication workflow and configuration](#replication-workflow-and-configuration)
-- [PARTH framework](#parth-framework)
+- [Repository organization](#repository-organization)
+- [Installation](#installation-and-execution)
+- [Dataset preparation](#dataset-preparation)
+- [Quick execution and reference statistics](#quick-execution-and-reference-statistics)
+- [Full-scope execution and baseline integration](#centralized-execution)
+- [Mapping of manuscript items to analytical resources](#manuscript-to-experiment-mapping)
+- [Evaluation protocol and PARTH configuration](#common-evaluation-protocol)
 - [Datasets and metric dictionaries](#details-of-datasets)
-- [RQ1: Comparative evaluation](#rq1-comparison-with-existing-cpdp-methods)
+- [Exact dataset files and SHA-256 checksums](#dataset-file-integrity)
+- [Feature preparation and fold-level schemas](#feature-preparation-and-fold-level-schemas)
+- [RQ1: Baselines, comparative results and statistical analysis](#rq1-comparison-with-existing-cpdp-methods)
 - [RQ2: Component analysis](#rq2-contribution-of-parth-components)
 - [RQ3: Context prioritization](#rq3-confidence-based-source-context-prioritization)
 - [RQ4: Multi-source effectiveness](#rq4-multi-source-effectiveness)
 - [Supplementary parameter sensitivity](#supplementary-parameter-sensitivity)
 - [Additional evaluation metrics](#additional-evaluation-metrics)
 - [Computational evaluation](#computational-evaluation)
-- [Computational evaluation and profiling protocol](#experimental-environment-and-profiling-protocol)
 
 ## Replication workflow and configuration
 
@@ -54,7 +60,7 @@ PARTH-CPDP/
 
 ### Installation and execution
 
-The reported experimental environment is a Windows 11 workstation with an AMD Ryzen 9 9950X CPU and 64 GB RAM, using Python, PyTorch, scikit-learn and Visual Studio Code. Python 3.10 or later is recommended for the supplied code. Exact historical package versions and accelerator use are not recorded in this archive.
+The reported experimental environment was a Windows 11 workstation with an AMD Ryzen 9 9950X processor and 64 GB RAM. The experiments were implemented in Python using PyTorch and scikit-learn and executed through Visual Studio Code. Python 3.10 or later is recommended for the supplied code.
 
 From Windows PowerShell:
 
@@ -66,72 +72,128 @@ python -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-Linux/macOS users can activate the virtual environment with `source .venv/bin/activate`. The supplied `requirements.txt` includes POT and transformers for the relevant baseline implementations. SSE loads `microsoft/codebert-base`. CVXOPT is an optional solver dependency in 3SW-MSTL and MCOT-KB. Installed package versions can be recorded using `python -m pip freeze`.
+On Linux/macOS, use `source .venv/bin/activate` to activate the virtual environment. The dependency specification includes NumPy, pandas, SciPy, scikit-learn, threadpoolctl, psutil, openpyxl, XlsxWriter, xlrd, PyTorch, POT and transformers. SSE requires the `microsoft/codebert-base` model and tokenizer (downloaded on first use if not cached). CVXOPT is optional for the solver paths in 3SW-MSTL and MCOT-KB.
 
-**Package contents.** The repository includes the PARTH implementation, all nine RQ1 baseline implementations, all 24 benchmark CSVs, RQ2–RQ4 experimental scripts, supplementary analyses, statistical analysis modules, a shared dataset utility, a dependency specification and a centralized execution driver. For dataset filenames that differ from the benchmark identifiers, use a complete dataset manifest (`family,project,path`) through `--manifest`, with paths relative to the dataset root, or align the local filenames with the expected identifiers (e.g., `wicket-1.3.0-incubating-beta-1.csv` to `Wicket-1.3.0.a-1.csv`).
+Record the environment used for a new execution:
 
-#### Centralized execution
+```text
+python --version
+python -m pip freeze > installed_versions.txt
+```
 
-Use `run_all.py` from the repository root after installing the dependencies and preparing the dataset paths:
+`requirements.txt` specifies the required packages rather than a historical version lock. The runner records Python, platform and selected dependency versions in `run_manifest.json`; the optional freeze command captures the complete installed environment. The exact historical dependency versions and accelerator configuration are not established by the supplied records.
 
-```powershell
-# Display available options.
+### Dataset preparation
+
+The exact 24 benchmark CSV files are included under `Full Dataset-PARTH/`. No external dataset download is necessary. `Dataset_Utils.py` validates project identifiers, instance counts and defect proportions, and prepares common source-fitted feature transformations.
+
+The Wicket file is stored as `JIRA/wicket-1.3.0-incubating-beta-1.csv`, whereas the benchmark identifier is `Wicket-1.3.0.a-1`. Create the dataset manifest below once from the repository root. This preserves the original filenames and file contents while resolving the benchmark identifiers. The following command is compatible with PowerShell and common POSIX shells:
+
+```text
+python -c "import csv; from pathlib import Path; from Dataset_Utils import resolve_family, resolve_project; root=Path('Full Dataset-PARTH'); rows=[(resolve_family(p.parent.name),p.stem,p.relative_to(root).as_posix()) for p in sorted(root.rglob('*.csv'))]; f=open('dataset_manifest.csv','w',newline='',encoding='utf-8'); w=csv.writer(f); w.writerow(['family','project','path']); w.writerows((family,'Wicket-1.3.0.a-1' if stem=='wicket-1.3.0-incubating-beta-1' else resolve_project(family,stem),path) for family,stem,path in rows); f.close()"
+```
+
+The generated `dataset_manifest.csv` contains the `family,project,path` columns expected by the runner; paths are relative to the dataset root. Use `--manifest dataset_manifest.csv` in dataset-dependent commands below. The [dataset inventory](#dataset-file-integrity) lists all original filenames and their SHA-256 checksums. The default metadata validation remains enabled.
+
+### Quick execution and reference statistics
+
+Use the following commands from the repository root after installation and manifest preparation:
+
+```text
 python run_all.py --help
-
-# Reduced PARTH-only check on one target and one seed.
-python run_all.py --groups FULL --parth-only --target JIRA/Activemq-5.0.0 --seeds 1
-
-# PARTH and controlled experiments, with 30 seeds per target.
-python run_all.py --groups FULL,RQ2,RQ3,RQ4,SENSITIVITY,UNCERTAINTY,RUNTIME --parth-only --seeds 30
-
-# Recompute statistics from the displayed README RQ1 tables.
+python run_all.py --groups FULL --parth-only --target JIRA/Activemq-5.0.0 --seeds 1 --manifest dataset_manifest.csv
 python run_all.py --reference-stats
 ```
 
-The driver defaults to `--root "Full Dataset-PARTH"`, `--out PARTH_Run_Outputs`, seeds 0–29 and `--numerics equation`. The `equation` mode checks partial-transport feasibility; the retained `original` mode uses a different numerical procedure and can warn of marginal violations. The archived results are not independently linked to either mode by the included execution records. Keep results from different modes and historical reported results separate.
+The second command is a reduced PARTH-only execution for one target and one seed, using the other JIRA projects as sources. It exercises dataset loading, model construction, prediction and metric calculation. Inspect `FULL/Run_results.csv`, `FULL/By_target.csv`, `FULL/predictions/JIRA/Activemq-5.0.0/seed_0.csv.gz`, `DATASET_INVENTORY/Folds.csv` and `run_manifest.json` in the generated output directory. This is a functional check, not a reproduction of the 30-run aggregate results.
+
+The third command independently recomputes statistical and dataset-robustness summaries from the RQ1 target-level tables in this README. It does not require baseline training, a baseline CSV, or a dataset manifest. Keeping the RQ1 table headings, project order and method order intact preserves compatibility with this workflow.
+
+### Centralized execution
+
+Run PARTH and the controlled experiments across all 24 targets using 30 seeds:
+
+```text
+python run_all.py --groups FULL,RQ2,RQ3,RQ4,SENSITIVITY,UNCERTAINTY,RUNTIME --parth-only --seeds 30 --manifest dataset_manifest.csv
+```
+
+Individual research-question groups can also be selected, for example:
+
+```text
+python run_all.py --groups RQ2 --parth-only --seeds 30 --manifest dataset_manifest.csv
+python run_all.py --groups RQ3 --parth-only --seeds 30 --manifest dataset_manifest.csv
+python run_all.py --groups RQ4 --parth-only --seeds 30 --manifest dataset_manifest.csv
+```
+
+The default dataset root is `Full Dataset-PARTH`; the default output root is `PARTH_Run_Outputs`. The driver uses 30 seeds starting at 0 and defaults to `--numerics equation`, which validates the nonnegative partial coupling and its marginal constraints. The code also retains an `original` numerical option with a different transport procedure that can report marginal violations. The historical results are preserved as reported; their numerical mode and seed schedule are not established by archived execution manifests. Do not combine outputs from different numerical modes. Full-scope execution time depends on the selected groups, datasets, hardware, and baseline integration; the reported per-method timings are provided in the computational evaluation section rather than an unverified end-to-end estimate.
 
 #### Comparative execution
 
-The RQ1 files expose method-specific prediction functions. Fresh centralized comparison requires adapters for all nine methods. Each adapter must accept `(sources, target_features, seed)` and return aligned scores in [0,1], with the intended binary decisions at threshold 0.5. The `--baseline-adapters` option accepts a JSON mapping of the nine method names to importable `module:function` adapters. For centralized comparative execution, connect the supplied method-specific prediction functions through this adapter interface; a ready-to-use adapter mapping and wrapper set is not included. Target labels are reserved for evaluation.
+The nine baseline implementations are supplied as separate files in `RQ1/`. Their prediction interfaces and implementation sources are documented in the [RQ1 baseline section](#rq1-comparison-with-existing-cpdp-methods).
 
-Alternatively, `--baseline-results` accepts an existing CSV/XLSX containing exactly one row for each baseline, target and seed with these columns:
+For fresh centralized comparative execution, connect the method-specific prediction functions through the baseline-adapter interface. Each adapter accepts `(sources, target_features, seed)` and returns aligned scores in [0,1], with binary decisions at threshold 0.5. The `sources` input contains prepared feature arrays and source labels; target labels are not supplied to the adapter. The `--baseline-adapters` argument takes a JSON mapping of all nine exact baseline names to importable `module:function` specifications. Method-specific wrappers and the mapping must be prepared before running this path; the supplied files expose the underlying implementations rather than a preconfigured nine-method adapter set.
+
+Alternatively, `--baseline-results` accepts a user-supplied CSV/XLSX of baseline run records with one row for each method, target and seed. Required columns:
 
 ```text
 family,target,method,seed,AUC,MCC,G-Mean
 ```
 
-After the corresponding adapter mapping or baseline run records have been prepared, use one of the following commands (example input filenames):
+The driver validates completeness, uniqueness and metric ranges. After preparing the adapter mapping or baseline run records, use the appropriate command (the input names below are examples of files to prepare):
 
-```powershell
-python run_all.py --groups FULL,RQ1,STATS,DATA --baseline-results RQ1/baseline_run_results.csv --seeds 30
-python run_all.py --baseline-adapters baseline_adapters.json --seeds 30
+```text
+python run_all.py --groups FULL,RQ1,STATS,DATA --baseline-results baseline_run_results.csv --seeds 30 --manifest dataset_manifest.csv
+python run_all.py --baseline-adapters baseline_adapters.json --seeds 30 --manifest dataset_manifest.csv
 ```
 
-Fresh comparative runtime profiling requires adapters rather than archived performance scores. The supplied baseline files and reported README tables are not themselves run-level records.
+The first command combines newly computed PARTH metrics with supplied baseline records for comparative analysis. The second coordinates fresh comparative execution and all default groups through the integrated adapters. Fresh comparative runtime profiling requires executable adapters, not existing performance scores. For direct examination of the reported comparative results without generating new predictions, use `--reference-stats`.
 
-| Execution group | Outputs |
+#### Execution outputs
+
+| Group | Principal outputs (relative to the timestamped run directory) |
 |---|---|
-| FULL | PARTH predictions, run-level and target-level metrics |
-| RQ1 | Comparative run-level, target-level and overall results |
-| RQ2 | Component, weighting, representation and classifier controls |
-| RQ3 | Retention, ranking, matching and prevalence diagnostics |
-| RQ4 | Source-budget and pooled/balanced classifier controls |
-| SENSITIVITY | Parameter sensitivity results |
-| UNCERTAINTY | PARTH variability summaries |
-| RUNTIME | Runtime, peak RSS and stage-wise profiles |
-| STATS | Statistical comparisons |
-| DATA | Dataset-family and target-exclusion summaries |
+| FULL | `FULL/Run_results.csv`, `FULL/By_target.csv`, `FULL/Overall.csv`, predictions and transport diagnostics |
+| RQ1 | `RQ1/Run_results.csv`, `RQ1/By_target.csv`, `RQ1/Overall.csv` |
+| RQ2 | `RQ2/run_results.csv`, `RQ2/target_results.csv`, `RQ2/overall_results.csv`, factorial-effect summaries |
+| RQ3 | `RQ3/Run_results.csv`, `RQ3/By_target.csv`, ranking/matching and retrospective diagnostic records |
+| RQ4 | `RQ4/Run_results.csv`, `RQ4/By_target.csv`, source rankings and budget membership |
+| SENSITIVITY | `SENSITIVITY/Run_results.csv`, `SENSITIVITY/By_target.csv`, `SENSITIVITY/Overall.csv` |
+| UNCERTAINTY | `UNCERTAINTY/By_target_mean.csv`, `UNCERTAINTY/Within_target_SD.csv`, `UNCERTAINTY/Summary.csv` |
+| RUNTIME | `RUNTIME/Run_results.csv`, `RUNTIME/Overall.csv`, `RUNTIME/Stage_summary.csv`, target-level and stage-level records |
+| STATS | `STATS/Friedman.csv`, `STATS/Wilcoxon_BH.csv`, `STATS/Effect_sizes.csv`, `STATS/Table_IV.csv` and paired comparisons |
+| DATA | `DATA/By_family.csv`, `DATA/Method_summary.csv`, `DATA/Best_baseline_comparison.csv` |
+| Reference statistics | `REFERENCE_STATS/Table_IV.csv`, `REFERENCE_STATS/Friedman.csv` and `REFERENCE_DATA/` summaries from the displayed RQ1 scores |
 
-Each execution writes a timestamped output directory containing `run_manifest.json`, group-specific CSV tables and, for `FULL`, compressed prediction files under `FULL/predictions/` with `row_index,y_true,y_score,y_pred` and per-run transport diagnostics. `DATASET_INVENTORY` records the dataset and fold audit. Failed executions are recorded in `failure.txt`. `--reference-stats` uses a separate reference output directory and does not generate new predictions.
+Each execution creates a timestamped output directory containing `run_manifest.json` and group-specific CSV tables. `FULL` also exports compressed prediction records (`row_index,y_true,y_score,y_pred`) and per-run transport diagnostics. The dataset inventory and fold audit are written to `DATASET_INVENTORY/Projects.csv` and `DATASET_INVENTORY/Folds.csv`. Failed executions retain diagnostic information in `failure.txt`. The reference-statistics workflow uses a separate reference output directory.
+
+### Manuscript-to-experiment mapping
+
+The following mapping identifies the analytical resources underlying the manuscript items and the relevant outputs generated by the current runner. It distinguishes numerical data generation from manuscript typesetting and figure preparation; the driver exports analytical CSV data rather than automatically rendering the final manuscript tables or figures.
+
+| Manuscript item | Repository resource | Supporting data / output |
+|---|---|---|
+| Table I — Method capabilities | Section II and method-specific files in `RQ1/` | Methodological comparison; not a generated statistical table |
+| Fig. 1 and Algorithm 1 — PARTH framework | `PARTH.py`; methodological specification below | Conceptual framework and computational operations |
+| Table II — Dataset characteristics | `Dataset_Utils.py`; included benchmark CSVs | `DATASET_INVENTORY/Projects.csv`, `DATASET_INVENTORY/Folds.csv`; reported inventory below |
+| Table III — Comparative performance | `run_all.py` (RQ1); `RQ1/` | `RQ1/By_target.csv`; reported RQ1 tables; `REFERENCE_STATS/Target_means_original.csv` |
+| Table IV — Statistical comparisons | `Statistical_Analysis/Statistical_Experiments.py` | `STATS/Table_IV.csv`, `STATS/Friedman.csv`; reference equivalents |
+| Fig. 2 — Component comparisons | `RQ2/RQ2_Experiments.py`, `RQ2/Ablation_Analysis.py` | `RQ2/target_results.csv` and `RQ2/overall_results.csv` |
+| Fig. 3 and Table V — Context prioritization and matching | `RQ3/RQ3_Experiments.py`, `RQ3/Confidence_Ranking.py`, `RQ3/Context_Retention.py`, `RQ3/Reciprocal_Matching.py` | `RQ3/By_target.csv`, `RQ3/Run_results.csv`; reported RQ3 summaries |
+| Table VI — Source-budget comparisons | `RQ4/RQ4_Experiments.py`, `RQ4/Source_Budget_Analysis.py`, `RQ4/PGB.py`, `RQ4/PBGB.py` | `RQ4/By_target.csv`; reported RQ4 MCC table |
+| Supplementary sensitivity and evaluation measures | `Supplementary_Analysis/Parameter_Sensitivity.py`, `Supplementary_Analysis/Additional_Metrics.py` | `SENSITIVITY/Overall.csv`, `FULL/Overall.csv` |
+| Supplementary uncertainty, paired effects and robustness | `Supplementary_Analysis/Performance_Uncertainty.py`, `Statistical_Analysis/Paired_Performance.py`, `Supplementary_Analysis/Dataset_Family_Analysis.py`, `Supplementary_Analysis/Dataset_Robustness.py` | `UNCERTAINTY/`, `STATS/`, `DATA/`, reference summaries |
+| Supplementary computational analysis | `Supplementary_Analysis/Runtime_Memory_Analysis.py`, `Supplementary_Analysis/Stagewise_Runtime.py` | `RUNTIME/Overall.csv`, `RUNTIME/Stage_summary.csv` |
+
+The corresponding reported values remain in the RQ1–RQ4 and supplementary sections of this README.
 
 ### Common evaluation protocol
 
 - Homogeneous, transductive CPDP: target features are available as an unlabeled batch; target labels are withheld throughout fitting, adaptation, selection and prediction.
 - Leave one project out **within each family**, using all other projects in that family as sources unless a specified control restricts them. There are 24 target tasks: 9 JIRA, 3 Kamei, 5 AEEEM, 7 PROMISE.
-- Thirty repetitions per target; report each target's mean, then macro-average the 24 target means with equal target weight. The supplied driver defaults to seeds 0–29. Classifier `random_state` uses the seed; source K-means uses `1009 × seed + 7919 × block_index + 23` (zero-based source block index), and target K-means uses `1009 × seed + 104729`. New executions record the seed sequence in `run_manifest.json`; the historical seed schedule is not independently established by the included records.
+- Thirty repetitions per target; report each target's mean, then macro-average the 24 target means with equal target weight. The supplied driver defaults to seeds 0–29. Classifier `random_state` uses the seed; source K-means uses `1009 × seed + 7919 × block_index + 23` (zero-based source block index), and target K-means uses `1009 × seed + 104729`. New executions record the seed sequence in `run_manifest.json`. These are the defaults of the supplied execution driver.
 - Same target tasks, repetitions and evaluation measures across comparison methods; baseline-specific internal preprocessing and model settings are preserved or documented if adapted.
 - Original classifier: scikit-learn `GradientBoostingClassifier` with default settings (100 estimators); fixed binary decision threshold 0.5, no target-label tuning. RF/LR are controlled alternatives only. No synthetic samples are introduced during PARTH preprocessing, context discovery, transport, alignment or representation; imbalance is addressed using training weights.
-- Report performance summaries to two decimals; manuscript-specific three-decimal quantities and diagnostic/statistical values retain their useful precision. Aggregate from original values where available; do not infer unrounded scores from rounded tables. Relative improvements and retention ratios use the displayed two-decimal means where stated.
+- Reported performance summaries use two decimals unless three-decimal or finer precision is specified for a particular analysis. Fresh executions export the underlying numeric values; displayed target means are used for the reference-statistics workflow. Relative improvements and retention ratios use the displayed two-decimal means where stated.
 
 ### Fixed PARTH configuration
 
@@ -141,7 +203,7 @@ Each execution writes a timestamped output directory containing `run_manifest.js
 | Context factor | 1.0 | Original logarithmic rule; varied only in sensitivity |
 | Context mass exponent γ | 0.5 | Moderates context-size effects within each source project |
 | Transported mass mOT | 0.8 | Partial transport |
-| OT regularization setting | 0.05 | Relative to median positive context-cost scale (`relative_median` in `PARTHConfig`) |
+| OT regularization setting | 0.05 | ε_OT = 0.05 × median positive context cost when a positive median is available (`relative_median` in `PARTHConfig`) |
 | Reciprocal top-L | 2 | Mutual ranking constraint |
 | Minimum support ρ | 0.1 | Reject weak normalized support |
 | Alignment α | 1.0 | Maximum translation factor |
@@ -427,7 +489,82 @@ The main stages of PARTH are:
 - **AEEEM:** five selected benchmark projects with 61 metrics; all five listed in Table II.
 - **PROMISE:** seven literature-informed projects/releases sharing 20 metrics; one release per project, other projects/releases outside the selected scope. Repository: <http://openscience.us/repo> (reference [37], replaces deprecated Google Code URL). Xalan-2.7 and Xerces-1.4 are retained as established high-prevalence releases, not as representative of typical deployment. Xerces-1.4 has 588 instances.
 
-The 24 prepared CSVs are supplied under `Full Dataset-PARTH`. Use the exact project identifiers above, not other versions with similar names. The original dataset publications and repository provide attribution (manuscript references [34]–[37]). `Dataset_Utils.py` loads the benchmark files, normalizes recognized binary labels and positive numeric defect counts to 1 (non-positive counts to 0), removes identifier and label-related columns, and aligns numeric metrics. Its preferred labels are `RealBug` (JIRA), `bug` (Kamei and PROMISE) and `bugs` (AEEEM). Missing-value imputation and zero-variance filtering are fitted on sources only. The dataset and fold audits record file paths, label columns, counts, removed fields and retained features. Table II and the metric dictionaries describe the nominal benchmark attributes. In the supplied archive, the current loader retains 64 JIRA, 14 Kamei, 14 AEEEM and 20 PROMISE features per full-source fold; these are not the nominal Table II counts for JIRA and AEEEM. The loader also removes Kamei `fix` and retains `transactionid`; the feature schema and parsing must be reconciled with the historical experimental configuration before claiming reproduction of the reported results. All 24 project instance counts and defect proportions match the inventory after resolving the Wicket filename. See the RQ1 subset robustness analysis for the 21- and 22-target reaggregations.
+The 24 prepared CSVs are supplied under `Full Dataset-PARTH`. The original dataset publications and the PROMISE repository listed above identify the benchmark sources (manuscript references [34]–[37]). The supplied CSVs provide direct access to the precise files used by the replication workflow. The strict loader checks instance counts and defect proportions against the reported inventory. The 21- and 22-target robustness analyses are reaggregations of existing target results, with the original source pools retained.
+
+### Dataset file integrity
+
+SHA-256 checksums below identify the CSV files in the supplied archive. Paths are relative to `Full Dataset-PARTH/`. The manifest in the execution instructions maps each file to the benchmark identifier without modifying its contents.
+
+| Family | Benchmark identifier | Relative CSV path | SHA-256 |
+|---|---|---|---|
+| JIRA | Activemq-5.0.0 | `JIRA/activemq-5.0.0.csv` | `a696c8e381081c04d86e374903e73e1afc6b87bc3caf1a73d1ab6dd6c5eb446d` |
+| JIRA | Camel-2.10.0 | `JIRA/camel-2.10.0.csv` | `3c00a9095ff71ba39ab3f63dff9205af7072fa9db0c47761b14ec03f10bc919d` |
+| JIRA | Derby-10.2.1.6 | `JIRA/derby-10.2.1.6.csv` | `65a7f0bf83d65a55895fb4112a6a4233fef3f489381d0a9e076ad4e796f602a8` |
+| JIRA | Groovy-1_5_7 | `JIRA/groovy-1_5_7.csv` | `3a95784da4eda1baee0756ec7417f6c32ceaa49b217c7d2d78add1e091a3a2d7` |
+| JIRA | Hbase-0.94.0 | `JIRA/hbase-0.94.0.csv` | `66e499a1c12947350729d35a5c84cef37da20b0c203a246c782e61c40874dd7d` |
+| JIRA | Hive-0.10.0 | `JIRA/hive-0.10.0.csv` | `d43e9536dae22fe52144a791b8d49d97dd3df082dfbc779ea46f0cb56d3ec491` |
+| JIRA | Jruby-1.1 | `JIRA/jruby-1.1.csv` | `0e1c189dc3a7e1df35b99251f580ec2b7104a81329b3531ed101c6537be35033` |
+| JIRA | Lucene-2.3.0 | `JIRA/lucene-2.3.0.csv` | `f6b8a4f542dfb8a184f54d8ed845ebc87b5eec09d1c88d18c50c1342bffdde82` |
+| JIRA | Wicket-1.3.0.a-1 | `JIRA/wicket-1.3.0-incubating-beta-1.csv` | `37b960a2f07a9a9a64b33fd291be6ad6c5a826e0c372840640bc737a26e15f20` |
+| Kamei | Bugzilla | `Kamei/bugzilla.csv` | `e39d42c64896c92121a75596d2d08192e1aa1b184ea3d9610c1da190844e4366` |
+| Kamei | Columba | `Kamei/columba.csv` | `729afb5cd01046c16694e9885a4dd15606e8bc6a5d05b066c5431b3909b04a78` |
+| Kamei | Postgres | `Kamei/postgres.csv` | `87f518f7f94fe4d41131c5a91e354327c2ecc77420a7f36de3c4d984f733b2cb` |
+| AEEEM | Equinox | `AEEEM/equinox.csv` | `d37f82ea978a40c0b4b22c4545841c272f8f1e53f50fe2223d1b074b1b6adea4` |
+| AEEEM | Jdt | `AEEEM/jdt.csv` | `9fdc6a719f5a3670654b27154a204b14ed46c516db90ed7d10508c95b1856608` |
+| AEEEM | Lucene | `AEEEM/lucene.csv` | `c74eed5135efc86e2ab4083024262437808198f77067e1f9c1deaa05bf457580` |
+| AEEEM | Mylyn | `AEEEM/mylyn.csv` | `055b2cd9562371397aa1159fd34cc5d97e5b96d5f314c55c582e24cb1c83019c` |
+| AEEEM | Pde | `AEEEM/pde.csv` | `c396c4e05b2d251d68ee9c929c4538b2255b36179d33b3bb048637cb2bf7ac6b` |
+| PROMISE | Ant-1.7 | `Promise/ant-1.7.csv` | `1826b8e008654bddc9776247784200b9e431aa4ef4d70ef8b751d9a625f098f8` |
+| PROMISE | Camel-1.6 | `Promise/camel-1.6.csv` | `358ef9bb9a0ddf091100b7dec838b92821bb13ae967670c6bd47f8da6dff5138` |
+| PROMISE | Jedit-4.3 | `Promise/jedit-4.3.csv` | `dcabd41507f6458257376c7fe67a8a97ff6b11e1c739c0b55c78e00c3926ccc0` |
+| PROMISE | Prop-2 | `Promise/prop-2.csv` | `e3436c0bf1d2fc850ad5d459288c38387c74a94cd904b18a08b07c312d384e94` |
+| PROMISE | Velocity-1.6 | `Promise/velocity-1.6.csv` | `ef140ff26e6c380bcdca1c2c2406483185b7ce530d0065179917a5a1e84e20ea` |
+| PROMISE | Xalan-2.7 | `Promise/xalan-2.7.csv` | `0c0512c775db231aaf0c460e57e994ef977ed547ec4b0953f38e6abd6568e6eb` |
+| PROMISE | Xerces-1.4 | `Promise/xerces-1.4.csv` | `1e1284418b6e3dac5a56c7379c7e7a54d53e9137c1474020a392462c07bf8c0b` |
+
+Calculate the checksums of local CSV files from the repository root:
+
+```text
+python -c "import hashlib; from pathlib import Path; [print(hashlib.sha256(p.read_bytes()).hexdigest(),p.as_posix()) for p in sorted(Path('Full Dataset-PARTH').rglob('*.csv'))]"
+```
+
+### Feature preparation and fold-level schemas
+
+`Dataset_Utils.py` identifies the defect label, normalizes binary labels and positive defect counts to 1 (non-positive counts to 0), removes fields matched by its identifier/label-related rules, and coerces numeric columns. Preferred labels are `RealBug` (JIRA), `bug` (Kamei and PROMISE) and `bugs` (AEEEM). Each fold retains common columns, removes features missing throughout the pooled sources, fits median imputation and zero-variance filtering on sources, and applies the fitted transformations to the target. `PARTH.py` then performs project-balanced standardization.
+
+The metric dictionaries and Table II above describe the reported benchmark attributes. The following counts describe the **current supplied loader**, as observed by preparing all 24 full-source folds from the supplied files using the manifest. All 24 instance counts and defect proportions passed the strict inventory checks.
+
+| Family | Reported metric count (Table II) | Retained columns in each current full-source fold | Loader behavior |
+|---|---:|---:|---|
+| JIRA | 65 | 64 | Removes `File`, `CountDeclMethodDefault` (matched by the `fault` substring), and alternative defect-label columns. |
+| Kamei | 14 | 14 | Removes `fix` and nonnumeric `commitdate`; retains `transactionid`. |
+| AEEEM | 61 | 14 | Current delimiter-selection and column-filtering procedure retains the 14 history-related fields listed below; the other parsed fields are not retained. |
+| PROMISE | 20 | 20 | Retains the 20 shared metrics after removing identifiers and nonnumeric columns. |
+
+The current JIRA and AEEEM feature counts differ from the reported nominal counts; Kamei retains a different column composition from the nominal 14-metric dictionary. These are distinctions between the reported benchmark specification and the current loader, not changes to Table II. Establishing exact numerical reproduction of the historical benchmark requires matching its original feature preparation. Fresh executions record the actual feature lists in the fold audit.
+
+<details>
+<summary>Exact retained columns in the current 24 full-source folds</summary>
+
+**JIRA (64 columns; all 9 full-source folds)**
+
+`CountDeclMethodPrivate`, `AvgLineCode`, `CountLine`, `MaxCyclomatic`, `AvgEssential`, `CountDeclClassVariable`, `SumCyclomaticStrict`, `AvgCyclomatic`, `AvgLine`, `CountDeclClassMethod`, `AvgLineComment`, `AvgCyclomaticModified`, `CountDeclFunction`, `CountLineComment`, `CountDeclClass`, `CountDeclMethod`, `SumCyclomaticModified`, `CountLineCodeDecl`, `CountDeclMethodProtected`, `CountDeclInstanceVariable`, `MaxCyclomaticStrict`, `CountDeclMethodPublic`, `CountLineCodeExe`, `SumCyclomatic`, `SumEssential`, `CountStmtDecl`, `CountLineCode`, `CountStmtExe`, `RatioCommentToCode`, `CountLineBlank`, `CountStmt`, `MaxCyclomaticModified`, `CountSemicolon`, `AvgLineBlank`, `CountDeclInstanceMethod`, `AvgCyclomaticStrict`, `PercentLackOfCohesion`, `MaxInheritanceTree`, `CountClassDerived`, `CountClassCoupled`, `CountClassBase`, `CountInput_Max`, `CountInput_Mean`, `CountInput_Min`, `CountOutput_Max`, `CountOutput_Mean`, `CountOutput_Min`, `CountPath_Max`, `CountPath_Mean`, `CountPath_Min`, `MaxNesting_Max`, `MaxNesting_Mean`, `MaxNesting_Min`, `COMM`, `ADEV`, `DDEV`, `Added_lines`, `Del_lines`, `OWN_LINE`, `OWN_COMMIT`, `MINOR_COMMIT`, `MINOR_LINE`, `MAJOR_COMMIT`, `MAJOR_LINE`
+
+**Kamei (14 columns; all 3 full-source folds)**
+
+`transactionid`, `ns`, `nm`, `nf`, `entropy`, `la`, `ld`, `lt`, `ndev`, `pd`, `npt`, `exp`, `rexp`, `sexp`
+
+**AEEEM (14 columns; all 5 full-source folds)**
+
+`numberOfVersionsUntil:`, `numberOfRefactoringsUntil:`, `numberOfAuthorsUntil:`, `linesAddedUntil:`, `maxLinesAddedUntil:`, `avgLinesAddedUntil:`, `linesRemovedUntil:`, `maxLinesRemovedUntil:`, `avgLinesRemovedUntil:`, `codeChurnUntil:`, `maxCodeChurnUntil:`, `avgCodeChurnUntil:`, `ageWithRespectTo:`, `weightedAgeWithRespectTo:`
+
+**PROMISE (20 columns; all 7 full-source folds)**
+
+`wmc`, `dit`, `noc`, `cbo`, `rfc`, `lcom`, `ca`, `ce`, `npm`, `lcom3`, `loc`, `dam`, `moa`, `mfa`, `cam`, `ic`, `cbm`, `amc`, `max_cc`, `avg_cc`
+
+</details>
+
+The source-budget experiments repeat feature preparation for each selected source subset. Inspect `DATASET_INVENTORY/Folds.csv` for the full-source audit and the source-budget outputs for membership.
 
 ## RQ1: Comparison with Existing CPDP Methods
 
@@ -445,9 +582,25 @@ The `RQ1/` directory contains the nine method-specific Python implementations:
 | MJWDEL | [26] Zou et al. (2021) | Python reproduction from publication | `MJWDEL.py` |
 | ManualDown | [18] Zhou (2026) | Public R reference: https://github.com/XiaJiangZKJ/CPDP ; prediction procedure implemented in Python | `Manual-Down.py` |
 
-SSE uses the public reference repository and a metric-derived input representation in the supplied Python implementation; its supplementary archive is <https://zenodo.org/records/10932549>. ManualDown is implemented in Python following the published prediction procedure and available R reference. The other seven methods are publication-guided implementations. The repository links identify reference resources consulted, not historical commit identifiers.
+The SSE implementation uses the public reference repository and a metric-derived input representation; its supplementary archive is <https://zenodo.org/records/10932549>. In the supplied Python file, metric rows are serialized as strings for CodeBERT, and seeded synthetic absolute-path sequences are generated for the structural encoders. This adapts SSE to the shared metric datasets rather than extracting actual source-code syntax trees. ManualDown is implemented in Python following the published prediction procedure and available R reference. The remaining seven methods are publication-guided implementations. The reference links identify consulted resources; historical commit identifiers are not established.
 
-During baseline development, the authors examined the Python implementations against the original publications, including methodological operations, preprocessing, classifier configurations and reported hyperparameters. Preliminary numerical checks on selected common benchmark projects were used as complementary evidence of implementation consistency. The implementations were finalized based on methodological agreement and reasonably comparable predictive performance across the majority of examined projects, before the common comparative evaluation. These historical checks are described by the authors; their project-specific comparison records are not included in this archive.
+**Baseline development and assessment.** The authors finalized the baseline implementations through a two-stage assessment combining methodological examination of the Python code against the original publications and preliminary numerical consistency checks on selected benchmark projects. Method-specific preprocessing, learning procedures, classifier configurations and reported parameter settings were preserved wherever specified and applicable. Comparable predictive performance across the majority of the examined projects, together with methodological consistency, guided finalization of the baseline code. The assessment is described in the response to R3Q4; numerical proximity was supporting evidence rather than the sole criterion of correctness.
+
+**Method-specific execution interfaces.** The following entry points are defined in the supplied files. They are callable Python functions, not standalone command-line experiment runners. Use method-specific input preparation and keyword arguments when connecting them to the common adapter contract. Hyphenated filenames can be loaded using Python's `importlib.util.spec_from_file_location`.
+
+| File in `RQ1/` | Entry point | Integration consideration |
+|---|---|---|
+| `CFPS.py` | `predict(source_projects, target_features, n_sources=..., seed=...)` | Preserve the source-selection configuration. |
+| `3SW-MSTL.py` | `predict(source_data, X_target, seed=...)` | Preserve the method's transfer and classifier configuration. |
+| `Burak-MHD.py` | `predict(source_data, X_target, y_target=None, seed=...)` | Use the label-free prediction path (`y_target=None`). |
+| `SSE.py` | `predict(source_projects, target_name, target_features, feature_cols, seed=..., y_target=None, ...)` | Requires named feature inputs and returns classifier-specific probabilities and row indices; select the intended classifier and retain the full target (`y_target=None`). |
+| `MASTER.py` | `predict(sources, target_features, lam=..., k=..., n_bins=..., seed=...)` | Preserve method-specific balancing, discretization and transfer settings. |
+| `FEDL.py` | `predict(source_data, X_target, seed=..., device=...)` | Requires PyTorch and the selected device configuration. |
+| `MCOT-KB.py` | `predict(source_data, X_target, seed=...)` | Preserve transport, resampling and KMM settings. |
+| `MJWDEL.py` | `predict(sources, target_features, lam=..., k=..., seed=...)` | Preserve method-specific adaptation and ensemble settings. |
+| `Manual-Down.py` | `predict_from_metrics(target_features, dataset)` or `predict(raw_size)` | Use the appropriate original size metric for the dataset, not a standardized substitute. |
+
+The full method-specific configurations are defined in the implementation files. The common evaluation protocol standardizes target tasks, repetitions and evaluation measures rather than imposing identical internal algorithms on different approaches. See [comparative execution](#comparative-execution) for the adapter contract.
 
 ### Average Performance
 
@@ -464,7 +617,7 @@ During baseline development, the authors examined the Python implementations aga
 | MJWDEL | 0.71 | 0.20 | 0.60 |
 | ManualDown | 0.69 | 0.16 | 0.43 |
 
-The manuscript reports relative improvements of 4.00% in AUC (0.78 versus 0.75) and 20.00% in MCC (0.30 versus 0.25), calculated from displayed means. PARTH also improves G-Mean by 0.03 in absolute terms over the best baseline (0.63). The target tables retain the accepted values; bold entries identify the best displayed value for that target, including ties. Summary means follow the accepted reporting precision, which may differ from directly rounding a mean of already rounded target values.
+The manuscript reports relative improvements of 4.00% in AUC (0.78 versus 0.75) and 20.00% in MCC (0.30 versus 0.25), calculated from displayed means. PARTH also improves G-Mean by 0.03 in absolute terms over the best baseline (0.63). The target tables retain the manuscript-reported values; bold entries identify the best displayed value for that target, including ties. The reported summary means may differ from means recomputed from already rounded target-level values.
 
 ### Target-Level AUC Results
 
@@ -640,7 +793,7 @@ Mean/median differences are absolute score differences; rank-biserial correlatio
 | MCC | 63.53 | 2.78e-10 |
 | G-Mean | 92.99 | 4.09e-16 |
 
-All three Friedman results, all 27 two-sided Wilcoxon/BH adjusted p-values (asymptotic calculation, no continuity correction, direct input score vectors), and all 27 A12 values reproduce manuscript Table IV at its displayed precision. The rounded A12 magnitudes follow the agreed two-decimal convention. This verifies the statistical calculations on the supplied target means, not the underlying prediction runs.
+All three Friedman results, all 27 two-sided Wilcoxon/BH adjusted p-values (asymptotic calculation, no continuity correction, direct input score vectors), and all 27 A12 values reproduce manuscript Table IV at its displayed precision. A12 magnitude categories use the displayed two-decimal A12 values. This verifies the statistical calculations on the supplied target means, not the underlying prediction runs.
 
 #### PARTH variability
 
@@ -650,7 +803,7 @@ All three Friedman results, all 27 two-sided Wilcoxon/BH adjusted p-values (asym
 | Across 720 runs | 0.10 | 0.14 | 0.10 | 
 | Mean of 24 within-project SDs | 0.02 | 0.03 | 0.03 |
 
-The reported pooled SDs at original supplied precision are 0.1040/0.1415/0.0967; mean within-project SDs are 0.0233/0.0324/0.0290. These are not confidence intervals. The underlying 720 run records and SD convention are required to verify those two rows. Project tasks may share source projects; nominal significance is interpreted cautiously. No run-level SD is claimed for other methods.
+The reported pooled SDs at original supplied precision are 0.1040/0.1415/0.0967; mean within-project SDs are 0.0233/0.0324/0.0290. These are not confidence intervals. The pooled and within-project SDs are reported summaries of PARTH runs; the historical run-level records are not supplied in this archive. Fresh PARTH run-level variability can be calculated using the `UNCERTAINTY` group. Project tasks may share source projects, so the nominal significance tests are interpreted alongside the descriptive family-wise and robustness results.
 
 #### Dataset-family descriptive robustness (recomputed)
 
@@ -1083,7 +1236,7 @@ The observed mean prevalence discrepancy is **0.245 for retained pairs** versus 
 
 **RQ4:** How does the number of target-compatible source projects influence PARTH, and how does it compare with simpler multi-source integration strategies?
 
-For each target, rank the eligible within-family source projects by maximum mean discrepancy (MMD) to unlabeled target features. Use nested top-K source budgets, K=1,2,3,4; cap K at the available source count. Kamei therefore has identical K=2,3,4 results; AEEEM has all sources at K=4. MMD is only a source-budget selection control, not a component of original PARTH. PGB (Pooled-GB) uses combined preprocessed sources with uniform weights; PBGB (Project-Balanced-GB) uses the same features with project/class-balanced weights. Both use original GB. Full PARTH uses all sources in the family. No target labels are used for source ranking. The target-level MCC table is transcribed from the finalized manuscript Table VI rather than older inconsistent workbooks.
+For each target, rank the eligible within-family source projects by maximum mean discrepancy (MMD) to unlabeled target features. Use nested top-K source budgets, K=1,2,3,4; cap K at the available source count. Kamei therefore has identical K=2,3,4 results; AEEEM has all sources at K=4. MMD is only a source-budget selection control, not a component of original PARTH. PGB (Pooled-GB) uses combined preprocessed sources with uniform weights; PBGB (Project-Balanced-GB) uses the same features with project/class-balanced weights. Both use original GB. Full PARTH uses all sources in the family. No target labels are used for source ranking. The target-level MCC table reproduces the reported values in manuscript Table VI.
 
 | Target | PARTH | K=1 | K=2 | K=3 | K=4 | PGB | PBGB |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1171,7 +1324,7 @@ Moderate variations generally preserve competitive results. Top-3 achieves 0.79/
 | Recall | 0.64 |
 | FPR | 0.28 |
 
-These are the reported supplementary summaries, not newly generated prediction results. The supplied evaluation utility calculates AP using `average_precision_score`, precision/recall/FPR from confusion counts at threshold 0.5, and exports these quantities with TP, TN, FP and FN in the `FULL` CSV outputs. The historical prediction records needed to independently reproduce these summaries are not included in this archive.
+These are the reported supplementary PARTH summaries. The supplied evaluation utility calculates AP using `average_precision_score`, precision/recall/FPR from confusion counts at threshold 0.5, and exports these quantities with TP, TN, FP and FN in the `FULL` CSV outputs for fresh prediction runs. The historical prediction records are not supplied in this archive.
 
 ## Computational evaluation
 
@@ -1205,10 +1358,10 @@ These are the reported supplementary summaries, not newly generated prediction r
 | Prediction | 0.003467 |
 | **Reported total measured execution time** | **10.079827** |
 
-Classifier training accounts for approximately 94.50% of the reported 10.079827 s total, context construction 4.34%, and optimal transport 0.39%. The eleven listed stage means sum to 10.078302 s; the 0.001525 s difference is not assigned to an unmeasured stage. PARTH is comparable in runtime to 3SW-MSTL and less resource-intensive than MCOT-KB, FEDL and SSE in this reported benchmark; simpler methods can be faster. Do not interpret this as universal computational superiority.
+Classifier training accounts for approximately 94.50% of the reported 10.079827 s total, context construction 4.34%, and optimal transport 0.39%. The total is the reported measured execution time; the listed stage means sum to 10.078302 s. PARTH is comparable in runtime to 3SW-MSTL and less resource-intensive than MCOT-KB, FEDL and SSE in this reported benchmark; simpler methods can be faster. The results support a favorable performance–cost trade-off within the investigated setting.
 
 ### Experimental environment and profiling protocol
 
-**Experimental environment:** The experiments were implemented in Python using PyTorch and scikit-learn and executed via Visual Studio Code on a Windows 11 workstation equipped with an AMD Ryzen 9 9950X CPU and 64 GB RAM. Exact historical package versions and accelerator usage are not established by the supplied archive.
+**Experimental environment:** The experiments were implemented in Python using PyTorch and scikit-learn and executed via Visual Studio Code on a Windows 11 workstation equipped with an AMD Ryzen 9 9950X CPU and 64 GB RAM. See the installation section for the dependency specification and environment recording instructions.
 
-**Profiling in the supplied code:** `Supplementary_Analysis/Runtime_Memory_Analysis.py` measures wall-clock time using `time.perf_counter()` and samples process resident set size (RSS) using `psutil` at 20 ms intervals, including initial and final samples. New runtime outputs use MiB for peak RSS and separately report initial RSS and RSS increase. The driver supplies fold-preparation callbacks for profiling, excludes metric computation and output exports from measured execution time, and records run-level and stage-wise measurements. Short memory peaks may be missed by sampling. The historical benchmark summaries above retain their reported units and values; their original profiling logs are not included in this archive.
+**Profiling in the supplied code:** `Supplementary_Analysis/Runtime_Memory_Analysis.py` measures wall-clock time using `time.perf_counter()` and samples process resident set size (RSS) using `psutil` at 20 ms intervals, including initial and final samples. New runtime outputs use MiB for peak RSS and separately report initial RSS and RSS increase. The driver supplies fold-preparation callbacks for profiling, excludes metric computation and output exports from measured execution time, and records run-level and stage-wise measurements. Short memory peaks may be missed by sampling. The benchmark summaries above retain their reported units (MB) and values. Fresh profiling exports run-level measurements in MiB; the reported summaries and new outputs should be interpreted using their respective units.
