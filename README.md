@@ -48,6 +48,7 @@ PARTH-CPDP/
 ├── RQ2/                     # component, weighting and classifier controls
 ├── RQ3/                     # ranking, matching and diagnostic experiments
 ├── RQ4/                     # source budgets and GB pooling controls
+├── Statistical_Analysis/    # statistical tests, effect sizes and paired comparisons
 └── Supplementary_Analysis/  # sensitivity, metrics, uncertainty and profiling
 ```
 
@@ -65,13 +66,13 @@ python -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-Linux/macOS users can activate the virtual environment with `source .venv/bin/activate`. MCOT-KB requires POT (`pip install POT`); SSE imports `transformers` and loads `microsoft/codebert-base` (`pip install transformers`). CVXOPT is an optional solver dependency in 3SW-MSTL and MCOT-KB. Record installed versions using `python -m pip freeze`.
+Linux/macOS users can activate the virtual environment with `source .venv/bin/activate`. The supplied `requirements.txt` includes POT and transformers for the relevant baseline implementations. SSE loads `microsoft/codebert-base`. CVXOPT is an optional solver dependency in 3SW-MSTL and MCOT-KB. Installed package versions can be recorded using `python -m pip freeze`.
 
-**Execution prerequisites.** The supplied archive contains the nine RQ1 baseline files and all 24 benchmark CSVs. `run_all.py` also imports `Statistical_Analysis/Statistical_Experiments.py` and `Statistical_Analysis/_core.py`, which are not included in this archive and must be restored before using the driver (including `--help`). The Wicket CSV is named `wicket-1.3.0-incubating-beta-1.csv`; the default dataset resolver expects `Wicket-1.3.0.a-1.csv`. To use automatic discovery, rename that file in the local working copy, or supply a complete dataset manifest (`family,project,path`) through `--manifest`. Paths in the manifest are relative to the dataset root.
+**Package contents.** The repository includes the PARTH implementation, all nine RQ1 baseline implementations, all 24 benchmark CSVs, RQ2–RQ4 experimental scripts, supplementary analyses, statistical analysis modules, a shared dataset utility, a dependency specification and a centralized execution driver. For dataset filenames that differ from the benchmark identifiers, use a complete dataset manifest (`family,project,path`) through `--manifest`, with paths relative to the dataset root, or align the local filenames with the expected identifiers (e.g., `wicket-1.3.0-incubating-beta-1.csv` to `Wicket-1.3.0.a-1.csv`).
 
 #### Centralized execution
 
-After restoring the required statistical modules and resolving the Wicket filename, use `run_all.py` from the repository root:
+Use `run_all.py` from the repository root after installing the dependencies and preparing the dataset paths:
 
 ```powershell
 # Display available options.
@@ -91,7 +92,7 @@ The driver defaults to `--root "Full Dataset-PARTH"`, `--out PARTH_Run_Outputs`,
 
 #### Comparative execution
 
-The RQ1 files expose method-specific prediction functions. Fresh centralized comparison requires adapters for all nine methods. Each adapter must accept `(sources, target_features, seed)` and return aligned scores in [0,1], with the intended binary decisions at threshold 0.5. The `--baseline-adapters` option accepts a JSON mapping of the nine method names to importable `module:function` adapters. The adapter mapping and wrapper functions are not supplied in this archive; connect the method-specific functions before requesting centralized comparative execution. Target labels are reserved for evaluation.
+The RQ1 files expose method-specific prediction functions. Fresh centralized comparison requires adapters for all nine methods. Each adapter must accept `(sources, target_features, seed)` and return aligned scores in [0,1], with the intended binary decisions at threshold 0.5. The `--baseline-adapters` option accepts a JSON mapping of the nine method names to importable `module:function` adapters. For centralized comparative execution, connect the supplied method-specific prediction functions through this adapter interface; a ready-to-use adapter mapping and wrapper set is not included. Target labels are reserved for evaluation.
 
 Alternatively, `--baseline-results` accepts an existing CSV/XLSX containing exactly one row for each baseline, target and seed with these columns:
 
