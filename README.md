@@ -12,7 +12,7 @@ PARTH is designed for settings in which a target software project has little or 
 
 The manuscript defines the primary methodology and results; the author response describes the supplementary analyses. The tables in this document retain those reported results. Statistics labeled **recomputed** are calculated from the displayed two-decimal target-level RQ1 scores, rather than from new prediction runs.
 
-**Replication status.** This document consolidates the scientific results, experiment specifications and instructions for the supplied standalone runner. The directory layout is the recommended release layout.
+**Replication material.** This README documents the reported results, experimental configurations, repository structure and execution workflow. Newly generated outputs are kept separate from the reported results.
 
 ### Navigation
 
@@ -26,111 +26,108 @@ The manuscript defines the primary methodology and results; the author response 
 - [Supplementary parameter sensitivity](#supplementary-parameter-sensitivity)
 - [Additional evaluation metrics](#additional-evaluation-metrics)
 - [Computational evaluation](#computational-evaluation)
-- [Reviewer evidence map and release verification](#reviewer-evidence-map-and-reproducibility-checks)
+- [Computational evaluation and profiling protocol](#experimental-environment-and-profiling-protocol)
 
 ## Replication workflow and configuration
 
 ### Repository organization
 
-Use the following directory layout when assembling the release. The `Full Dataset-PARTH` name matches the supplied runner's default discovery path.
-
 ```text
 PARTH-CPDP/
 ├── README.md
-├── PARTH_All_Experiments.py
+├── PARTH.py                 # core implementation
+├── Dataset_Utils.py         # dataset loading and fold preparation
+├── requirements.txt
+├── run_all.py               # centralized execution driver
 ├── Full Dataset-PARTH/
-│   ├── JIRA/                # nine prepared project files
-│   ├── Kamei/               # three prepared project files
-│   ├── AEEEM/               # five prepared project files
-│   └── PROMISE/             # seven prepared project files
-├── PARTH/                   # core implementation
-├── RQ1/                     # nine external baseline Python implementations
+│   ├── JIRA/                # nine project files
+│   ├── Kamei/               # three project files
+│   ├── AEEEM/               # five project files
+│   └── Promise/             # seven project files
+├── RQ1/                     # nine comparison-method implementations
 ├── RQ2/                     # component, weighting and classifier controls
 ├── RQ3/                     # ranking, matching and diagnostic experiments
 ├── RQ4/                     # source budgets and GB pooling controls
-├── Supplementary_Analysis/  # sensitivity, metrics, uncertainty and profiling
-├── configs/                 # dataset manifest and experiment configurations
+└── Supplementary_Analysis/  # sensitivity, metrics, uncertainty and profiling
 ```
-
 
 ### Installation and execution
 
-The experiments were implemented in Python using PyTorch and scikit-learn and executed via Visual Studio Code on a Windows 11 workstation equipped with an AMD Ryzen 9 9950X CPU and 64 GB RAM. The supplied standalone PARTH runner uses NumPy, pandas, SciPy and scikit-learn; it contains its own numerical OT solver and does not directly import PyTorch or POT. PyTorch is part of the study's reported software environment, rather than a requirement of this standalone runner. Python 3.10 or later is recommended by the supplied code; this is a compatibility recommendation, not an assertion about the exact historical Python version.
+The reported experimental environment is a Windows 11 workstation with an AMD Ryzen 9 9950X CPU and 64 GB RAM, using Python, PyTorch, scikit-learn and Visual Studio Code. Python 3.10 or later is recommended for the supplied code. Exact historical package versions and accelerator use are not recorded in this archive.
 
-From a Windows PowerShell terminal (including the VS Code integrated terminal):
+From Windows PowerShell:
 
 ```powershell
 git clone https://github.com/dipenderiitr/PARTH-CPDP.git
 cd PARTH-CPDP
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install numpy pandas scipy scikit-learn xlsxwriter openpyxl psutil threadpoolctl
+python -m pip install -r requirements.txt
 ```
 
-For legacy `.xls` inputs, install `xlrd` as well. Baseline scripts may require PyTorch or other method-specific packages. Install those according to their actual imports and platform requirements. Linux/macOS users can activate the virtual environment with `source .venv/bin/activate`.
+Linux/macOS users can activate the virtual environment with `source .venv/bin/activate`. MCOT-KB requires POT (`pip install POT`); SSE imports `transformers` and loads `microsoft/codebert-base` (`pip install transformers`). CVXOPT is an optional solver dependency in 3SW-MSTL and MCOT-KB. Record installed versions using `python -m pip freeze`.
 
-For an independently created environment, record the installed package versions with `python --version` and `python -m pip freeze`. The supplied runner also exports Python, NumPy, pandas, SciPy and scikit-learn versions in `run_manifest.json`. Exact historical versions and accelerator usage are not documented in the supplied materials; newly installed versions must not be represented as historical ones.
+**Execution prerequisites.** The supplied archive contains the nine RQ1 baseline files and all 24 benchmark CSVs. `run_all.py` also imports `Statistical_Analysis/Statistical_Experiments.py` and `Statistical_Analysis/_core.py`, which are not included in this archive and must be restored before using the driver (including `--help`). The Wicket CSV is named `wicket-1.3.0-incubating-beta-1.csv`; the default dataset resolver expects `Wicket-1.3.0.a-1.csv`. To use automatic discovery, rename that file in the local working copy, or supply a complete dataset manifest (`family,project,path`) through `--manifest`. Paths in the manifest are relative to the dataset root.
 
-| Execution stage | Inputs | Required outputs |
-|---|---|---|
-| Dataset preparation | Exact 24 project files, label mapping, metric manifest | Verified instance counts, aligned feature schema and label counts |
-| RQ1 | Same within-family splits, method configurations, 30 seeds | Target-level and run-level AUC/MCC/G-Mean, comparison statistics |
-| RQ2 | Original PARTH and 25 configurations | Component/weighting/representation/classifier results and Figure 2 |
-| RQ3 | Original PARTH, retention budgets, ranking/matching controls | Figure 3, Table V, post-hoc diagnostic summaries |
-| RQ4 | Within-family MMD rankings, K budgets, pooling controls | Table VI |
-| Supplementary | Fixed one-factor sweeps, predictions, benchmark traces | Sensitivity table, AP/precision/recall/FPR, uncertainty, runtime and memory |
-| Post-processing | Saved target and run results | All summary tables, rank statistics, effect sizes, family/subset analyses |
+#### Centralized execution
 
-#### Standalone PARTH runner: commands and outputs
-
-Save the supplied standalone code as `PARTH_All_Experiments.py` in the repository root. The following commands use its actual CLI.
+After restoring the required statistical modules and resolving the Wicket filename, use `run_all.py` from the repository root:
 
 ```powershell
-# Display options and run a tiny synthetic self-test.
-python PARTH_All_Experiments.py --help
-python PARTH_All_Experiments.py --self-test
+# Display available options.
+python run_all.py --help
 
-# Run complete PARTH using the supplied original numerical implementation.
-python PARTH_All_Experiments.py --root "Full Dataset-PARTH" --out "PARTH_Revision_Results" --groups FULL --seeds 30 --numerics original
+# Reduced PARTH-only check on one target and one seed.
+python run_all.py --groups FULL --parth-only --target JIRA/Activemq-5.0.0 --seeds 1
 
-# Run the equation-checked PARTH suite (separate numerical mode).
-python PARTH_All_Experiments.py --root "Full Dataset-PARTH" --out "PARTH_Revision_Results" --groups FULL,RQ2,RQ3,RQ4,RQ5,RQ6,DATA,STATS --seeds 30 --numerics equation
+# PARTH and controlled experiments, with 30 seeds per target.
+python run_all.py --groups FULL,RQ2,RQ3,RQ4,SENSITIVITY,UNCERTAINTY,RUNTIME --parth-only --seeds 30
+
+# Recompute statistics from the displayed README RQ1 tables.
+python run_all.py --reference-stats
 ```
 
-For a reduced test on the real dataset, add `--smoke` (one seed and reduced sensitivity grid). This is not a manuscript-level experiment. To export scores for every configuration, add `--all-predictions`. To run a selected group, change `--groups` to `RQ2`, `RQ3`, `RQ4`, `RQ5`, `RQ6`, `DATA`, or `STATS`; the runner always runs or reuses `FULL`. Its internal `RQ5` and `RQ6` group names identify supplementary sensitivity and computational experiments, not additional research questions in the manuscript.
+The driver defaults to `--root "Full Dataset-PARTH"`, `--out PARTH_Run_Outputs`, seeds 0–29 and `--numerics equation`. The `equation` mode checks partial-transport feasibility; the retained `original` mode uses a different numerical procedure and can warn of marginal violations. The archived results are not independently linked to either mode by the included execution records. Keep results from different modes and historical reported results separate.
 
-For comparative statistics after running the external baseline scripts, combine their run-level records into a CSV or Excel file with the following required columns:
+#### Comparative execution
+
+The RQ1 files expose method-specific prediction functions. Fresh centralized comparison requires adapters for all nine methods. Each adapter must accept `(sources, target_features, seed)` and return aligned scores in [0,1], with the intended binary decisions at threshold 0.5. The `--baseline-adapters` option accepts a JSON mapping of the nine method names to importable `module:function` adapters. The adapter mapping and wrapper functions are not supplied in this archive; connect the method-specific functions before requesting centralized comparative execution. Target labels are reserved for evaluation.
+
+Alternatively, `--baseline-results` accepts an existing CSV/XLSX containing exactly one row for each baseline, target and seed with these columns:
 
 ```text
-family,target,variant,seed,AUC,MCC,Gmean
+family,target,method,seed,AUC,MCC,G-Mean
 ```
 
-Optional columns include `AP,Precision,Recall,FPR,runtime_s,peak_rss_mb,success`. Use the exact benchmark target identifiers and one row per family/target/baseline/seed. Do not include PARTH rows in this external file. Once such a file has actually been generated (the example filename is a suggested name), invoke:
+After the corresponding adapter mapping or baseline run records have been prepared, use one of the following commands (example input filenames):
 
 ```powershell
-python PARTH_All_Experiments.py --root "Full Dataset-PARTH" --out "PARTH_Revision_Results" --groups FULL,STATS --seeds 30 --numerics equation --baseline-results "RQ1/baseline_run_results.csv"
+python run_all.py --groups FULL,RQ1,STATS,DATA --baseline-results RQ1/baseline_run_results.csv --seeds 30
+python run_all.py --baseline-adapters baseline_adapters.json --seeds 30
 ```
 
-Use the corresponding original numerical mode instead if that is the intended comparison; the archival scores must remain separate. Exact baseline execution commands depend on the individual Python implementations.
+Fresh comparative runtime profiling requires adapters rather than archived performance scores. The supplied baseline files and reported README tables are not themselves run-level records.
 
-| Runner group | Generated workbook |
+| Execution group | Outputs |
 |---|---|
-| FULL | `Full_PARTH_Results.xlsx` |
-| RQ2 | `RQ2_Results.xlsx` |
-| RQ3 | `RQ3_Results.xlsx` |
-| RQ4 | `RQ4_Results.xlsx` |
-| RQ5 | `Sensitivity_and_Robustness_Results.xlsx` |
-| RQ6 | `Runtime_and_Memory_Results.xlsx` |
-| DATA | `Dataset_Analysis_Results.xlsx` |
-| STATS | `Statistical_Analysis_Results.xlsx` |
+| FULL | PARTH predictions, run-level and target-level metrics |
+| RQ1 | Comparative run-level, target-level and overall results |
+| RQ2 | Component, weighting, representation and classifier controls |
+| RQ3 | Retention, ranking, matching and prevalence diagnostics |
+| RQ4 | Source-budget and pooled/balanced classifier controls |
+| SENSITIVITY | Parameter sensitivity results |
+| UNCERTAINTY | PARTH variability summaries |
+| RUNTIME | Runtime, peak RSS and stage-wise profiles |
+| STATS | Statistical comparisons |
+| DATA | Dataset-family and target-exclusion summaries |
 
-The runner stores outputs in a fingerprinted checkpoint directory below `--out`. It exports `run_manifest.json`, `run_manifest_history.jsonl`, `Execution_Manifest_and_Audit.xlsx`, `checkpoint.sqlite`, and compressed prediction files (`predictions/*.csv.gz`) for full runs and dataset scenarios by default. The prediction files contain `row_index,y_true,y_score,y_pred`. The group workbooks include `Overall`, `By_family`, `By_target`, `Run_results` and `Failures`, plus group-specific diagnostic sheets. `--resume-from` accepts an exact prior output folder with a compatible checkpoint database. Successful cached runs are reused; failures are retried. A nonzero exit code indicates failed execution.
+Each execution writes a timestamped output directory containing `run_manifest.json`, group-specific CSV tables and, for `FULL`, compressed prediction files under `FULL/predictions/` with `row_index,y_true,y_score,y_pred` and per-run transport diagnostics. `DATASET_INVENTORY` records the dataset and fold audit. Failed executions are recorded in `failure.txt`. `--reference-stats` uses a separate reference output directory and does not generate new predictions.
 
 ### Common evaluation protocol
 
 - Homogeneous, transductive CPDP: target features are available as an unlabeled batch; target labels are withheld throughout fitting, adaptation, selection and prediction.
 - Leave one project out **within each family**, using all other projects in that family as sources unless a specified control restricts them. There are 24 target tasks: 9 JIRA, 3 Kamei, 5 AEEEM, 7 PROMISE.
-- Thirty repetitions per target; report each target's mean, then macro-average the 24 target means with equal target weight. Preserve actual seed identifiers and failed-run records. The supplied standalone runner defaults to base seeds 0–29 (`--seeds 30`), used for classifier `random_state`; source K-means uses `1009 × seed + 7919 × block_index + 23` (zero-based source block index), target K-means uses `1009 × seed + 104729`. The runner exports its seed sequence in `run_manifest.json`; confirm the archived results and all baselines used the intended seed schedule.
+- Thirty repetitions per target; report each target's mean, then macro-average the 24 target means with equal target weight. The supplied driver defaults to seeds 0–29. Classifier `random_state` uses the seed; source K-means uses `1009 × seed + 7919 × block_index + 23` (zero-based source block index), and target K-means uses `1009 × seed + 104729`. New executions record the seed sequence in `run_manifest.json`; the historical seed schedule is not independently established by the included records.
 - Same target tasks, repetitions and evaluation measures across comparison methods; baseline-specific internal preprocessing and model settings are preserved or documented if adapted.
 - Original classifier: scikit-learn `GradientBoostingClassifier` with default settings (100 estimators); fixed binary decision threshold 0.5, no target-label tuning. RF/LR are controlled alternatives only. No synthetic samples are introduced during PARTH preprocessing, context discovery, transport, alignment or representation; imbalance is addressed using training weights.
 - Report performance summaries to two decimals; manuscript-specific three-decimal quantities and diagnostic/statistical values retain their useful precision. Aggregate from original values where available; do not infer unrounded scores from rounded tables. Relative improvements and retention ratios use the displayed two-decimal means where stated.
@@ -143,13 +140,13 @@ The runner stores outputs in a fingerprinted checkpoint directory below `--out`.
 | Context factor | 1.0 | Original logarithmic rule; varied only in sensitivity |
 | Context mass exponent γ | 0.5 | Moderates context-size effects within each source project |
 | Transported mass mOT | 0.8 | Partial transport |
-| OT regularization setting | 0.05 | Historical implementation summary: relative to median positive context-cost scale; verify executed solver convention |
+| OT regularization setting | 0.05 | Relative to median positive context-cost scale (`relative_median` in `PARTHConfig`) |
 | Reciprocal top-L | 2 | Mutual ranking constraint |
 | Minimum support ρ | 0.1 | Reject weak normalized support |
 | Alignment α | 1.0 | Maximum translation factor |
 | Confidence floor ηmin | 0.1 | Nonzero weights for unsupported contexts |
 | Propagation | 2 steps | Concatenate X, SX and S²X |
-| Classifier | Gradient Boosting | Default GB parameters; record library version and seed |
+| Classifier | Gradient Boosting | Default GB parameters with per-run random seed |
 | Classification threshold | 0.5 | Fixed across target tasks |
 
 
@@ -166,7 +163,7 @@ Target labels are never used in these stages. Context support reflects feature g
 
 ### Evaluation measures
 
-AUC is ROC area using prediction scores. MCC = $(TP\times TN-FP\times FN)/\sqrt{(TP+FP)(TP+FN)(TN+FP)(TN+FN)}$ (Eq. 25). G-Mean is $\sqrt{TP/(TP+FN)\times TN/(TN+FP)}$ (Eq. 26). AP is average precision from probability rankings, not trapezoidal PR-AUC; precision = TP/(TP+FP), recall = TP/(TP+FN), FPR = FP/(FP+TN). Compute threshold-dependent measures at 0.5 for PARTH, assigning label 1 when the predicted score is at least 0.5. In the supplied runner, precision with no predicted positives, recall with no positives, and specificity/FPR with no negatives return 0; AUC and AP return NaN for a single-class target.
+AUC is ROC area using prediction scores. MCC = $(TP\times TN-FP\times FN)/\sqrt{(TP+FP)(TP+FN)(TN+FP)(TN+FN)}$ (Eq. 25). G-Mean is $\sqrt{TP/(TP+FN)\times TN/(TN+FP)}$ (Eq. 26). AP is average precision from probability rankings, not trapezoidal PR-AUC; precision = TP/(TP+FP), recall = TP/(TP+FN), FPR = FP/(FP+TN). The supplied evaluation utility computes threshold-dependent measures at 0.5, assigning label 1 when the score is at least 0.5. Precision is zero if no positives are predicted; the utility requires targets containing both classes.
 
 ---
 
@@ -429,25 +426,27 @@ The main stages of PARTH are:
 - **AEEEM:** five selected benchmark projects with 61 metrics; all five listed in Table II.
 - **PROMISE:** seven literature-informed projects/releases sharing 20 metrics; one release per project, other projects/releases outside the selected scope. Repository: <http://openscience.us/repo> (reference [37], replaces deprecated Google Code URL). Xalan-2.7 and Xerces-1.4 are retained as established high-prevalence releases, not as representative of typical deployment. Xerces-1.4 has 588 instances.
 
-Use the exact project identifiers above, not other versions with similar names. The original benchmark publications are listed above (manuscript references [34]–[37]). The original publications and PROMISE repository link above provide dataset attribution. Place the prepared benchmark files in the four family directories under `Full Dataset-PARTH`; do not include unrelated releases in the primary benchmark. The runner supports CSV, text, ARFF, XLSX and legacy XLS inputs. Its preferred label columns are `RealBug` (JIRA), `bug` (Kamei and PROMISE), and `bugs` (AEEEM, internal family key `aeem`). It maps recognized binary labels and positive numeric defect counts to 1 and non-positive numeric counts to 0, rejects projects with unparseable labels, removes identifiers and obvious leakage fields, and coerces numeric features. JIRA alternative bug-count fields are excluded; the Kamei `FIX` field and AEEEM historical bug-count fields in the original metric dictionaries are subject to the leakage-name filter in this runner. Thus, the dictionaries describe nominal dataset attributes, not a guarantee that every field enters the classifier. The final feature set is logged per task. Dataset inventory includes file SHA-256, label column, instance counts and defect proportions. Exact historical filenames, source download locations and hashes require the prepared benchmark files. The two Lucene targets and two Camel targets belong to different families/releases. The metric dictionaries are retained from the supplied README; verify actual feature columns and label exclusion against the dataset manifest. See the RQ1 subset robustness analysis below for the 21- and 22-target reaggregations.
+The 24 prepared CSVs are supplied under `Full Dataset-PARTH`. Use the exact project identifiers above, not other versions with similar names. The original dataset publications and repository provide attribution (manuscript references [34]–[37]). `Dataset_Utils.py` loads the benchmark files, normalizes recognized binary labels and positive numeric defect counts to 1 (non-positive counts to 0), removes identifier and label-related columns, and aligns numeric metrics. Its preferred labels are `RealBug` (JIRA), `bug` (Kamei and PROMISE) and `bugs` (AEEEM). Missing-value imputation and zero-variance filtering are fitted on sources only. The dataset and fold audits record file paths, label columns, counts, removed fields and retained features. Table II and the metric dictionaries describe the nominal benchmark attributes. In the supplied archive, the current loader retains 64 JIRA, 14 Kamei, 14 AEEEM and 20 PROMISE features per full-source fold; these are not the nominal Table II counts for JIRA and AEEEM. The loader also removes Kamei `fix` and retains `transactionid`; the feature schema and parsing must be reconciled with the historical experimental configuration before claiming reproduction of the reported results. All 24 project instance counts and defect proportions match the inventory after resolving the Wicket filename. See the RQ1 subset robustness analysis for the 21- and 22-target reaggregations.
 
 ## RQ1: Comparison with Existing CPDP Methods
 
-The RQ1 folder is the designated location for the nine Python baseline implementations.
+The `RQ1/` directory contains the nine method-specific Python implementations:
 
-| Baseline | Manuscript reference | Implementation source |
-| --- | --- | --- |
-| CFPS | [11] Sun et al. (2021) | Python reproduction from publication |
-| 3SW-MSTL | [13] Bai et al. (2022) | Python reproduction from publication |
-| Burak-MHD | [12] Bhat and Farooq (2022) | Python reproduction from publication |
-| SSE | [23] Jiang et al. (2024) | Public reference: https://github.com/18ywchen2/SSE |
-| MASTER | [8] Tong et al. (2024) | Python reproduction from publication |
-| FEDL | [14] Azzeh and Abdel-Rahman (2026) | Python reproduction from publication |
-| MCOT-KB | [27] Nikravesh and Keyvanpour (2026) | Python reproduction from publication |
-| MJWDEL | [26] Zou et al. (2021) | Python reproduction from publication |
-| ManualDown | [18] Zhou (2026) | Public R reference: https://github.com/XiaJiangZKJ/CPDP ; prediction procedure implemented in Python |
+| Baseline | Manuscript reference | Implementation source | File in RQ1 |
+| --- | --- | --- | --- |
+| CFPS | [11] Sun et al. (2021) | Python reproduction from publication | `CFPS.py` |
+| 3SW-MSTL | [13] Bai et al. (2022) | Python reproduction from publication | `3SW-MSTL.py` |
+| Burak-MHD | [12] Bhat and Farooq (2022) | Python reproduction from publication | `Burak-MHD.py` |
+| SSE | [23] Jiang et al. (2024) | Public reference: https://github.com/18ywchen2/SSE | `SSE.py` |
+| MASTER | [8] Tong et al. (2024) | Python reproduction from publication | `MASTER.py` |
+| FEDL | [14] Azzeh and Abdel-Rahman (2026) | Python reproduction from publication | `FEDL.py` |
+| MCOT-KB | [27] Nikravesh and Keyvanpour (2026) | Python reproduction from publication | `MCOT-KB.py` |
+| MJWDEL | [26] Zou et al. (2021) | Python reproduction from publication | `MJWDEL.py` |
+| ManualDown | [18] Zhou (2026) | Public R reference: https://github.com/XiaJiangZKJ/CPDP ; prediction procedure implemented in Python | `Manual-Down.py` |
 
-SSE supplementary archive: <https://zenodo.org/records/10932549>. The original SSE uses code-level semantic/syntactic information; document exactly how the metric-based evaluation implements or adapts it. ManualDown is an unsupervised comparison and was implemented in Python for consistency with the experimental framework. For the other seven methods, no public author-provided implementation was located during the authors' search; this does not prove none exists.
+SSE uses the public reference repository and a metric-derived input representation in the supplied Python implementation; its supplementary archive is <https://zenodo.org/records/10932549>. ManualDown is implemented in Python following the published prediction procedure and available R reference. The other seven methods are publication-guided implementations. The repository links identify reference resources consulted, not historical commit identifiers.
+
+During baseline development, the authors examined the Python implementations against the original publications, including methodological operations, preprocessing, classifier configurations and reported hyperparameters. Preliminary numerical checks on selected common benchmark projects were used as complementary evidence of implementation consistency. The implementations were finalized based on methodological agreement and reasonably comparable predictive performance across the majority of examined projects, before the common comparative evaluation. These historical checks are described by the authors; their project-specific comparison records are not included in this archive.
 
 ### Average Performance
 
@@ -1160,7 +1159,7 @@ Average MCC rises from 0.22 to 0.25, 0.27 and 0.28 with K=1–4, with full PARTH
 | context_factor | 1.5 | 1 | 0.78 | 0.30 | 0.66 | 0.00 | 0.00 | 0.00 |
 | context_factor | 2 | 1 | 0.77 | 0.28 | 0.64 | -0.01 | -0.02 | -0.02 |
 
-Moderate variations generally preserve competitive results. Top-3 achieves 0.79/0.31/0.67, slightly exceeding top-2; γ=0.75 also gives AUC 0.79. The fixed default is not claimed to be globally optimal. Full transport, no alignment and no confidence weighting correspond conceptually to RQ2 controls; preserve actual configuration records and confirm equivalence. The 40 rows include repeated default settings; they do not establish 40 unique parameter vectors or verify 28,800 successful runs. Archive target/run outputs, failures and solver diagnostics before claiming execution reproduction.
+Moderate variations generally preserve competitive results. Top-3 achieves 0.79/0.31/0.67, slightly exceeding top-2; γ=0.75 also gives AUC 0.79. The fixed default is not claimed to be globally optimal. Full transport, no alignment and no confidence weighting correspond conceptually to RQ2 controls. The 40 rows include repeated default settings and therefore do not represent 40 unique parameter vectors.
 
 ## Additional evaluation metrics
 
@@ -1171,7 +1170,7 @@ Moderate variations generally preserve competitive results. Top-3 achieves 0.79/
 | Recall | 0.64 |
 | FPR | 0.28 |
 
-These are the finalized supplementary summaries (not independently regenerated from prediction logs). The reported means are retained at the agreed precision. The supplied runner calculates AP using `average_precision_score`, precision/recall/FPR from confusion counts at threshold 0.5, and exports these quantities with TP, TN, FP and FN in `Full_PARTH_Results.xlsx`. For the same run, G-Mean = sqrt(recall × (1−FPR)); for averaged runs, mean G-Mean is at most sqrt(mean recall × (1−mean FPR)). AP cannot be inferred from AUC, nor can recall and FPR be uniquely inferred from G-Mean. The historical supplementary table and its original predictions/confusion matrices are needed to establish the provenance of the reported means; no reconstructed rates are presented as independent measurements.
+These are the reported supplementary summaries, not newly generated prediction results. The supplied evaluation utility calculates AP using `average_precision_score`, precision/recall/FPR from confusion counts at threshold 0.5, and exports these quantities with TP, TN, FP and FN in the `FULL` CSV outputs. The historical prediction records needed to independently reproduce these summaries are not included in this archive.
 
 ## Computational evaluation
 
@@ -1209,18 +1208,6 @@ Classifier training accounts for approximately 94.50% of the reported 10.079827 
 
 ### Experimental environment and profiling protocol
 
-**Experimental environment:** The experiments were implemented in Python using PyTorch and scikit-learn and executed via Visual Studio Code on a Windows 11 workstation equipped with an AMD Ryzen 9 9950X CPU and 64 GB RAM. Exact historical package versions and accelerator usage are not established by the supplied code.
+**Experimental environment:** The experiments were implemented in Python using PyTorch and scikit-learn and executed via Visual Studio Code on a Windows 11 workstation equipped with an AMD Ryzen 9 9950X CPU and 64 GB RAM. Exact historical package versions and accelerator usage are not established by the supplied archive.
 
-**Profiling implemented in the supplied PARTH runner:** wall-clock time via `time.perf_counter()`, including fold preprocessing and model construction/training/prediction, excluding post-hoc metrics, disk exports and initial dataset loading. Peak resident set size (RSS) is sampled for the current process using `psutil` every 20 ms, including loaded data and native allocations, with initial and final samples. Reported memory columns divide bytes by 1,048,576 (MiB, although the code labels the fields `mb`); confirm the unit used in the historical benchmark table. The runner records RSS increase separately and limits numerical thread pools to one thread; cached identical configurations reuse timings. Short peaks can be missed by sampling. The code computes per-run AP, precision, recall and FPR directly from probabilities and confusion counts at threshold 0.5, and saves predictions for full runs by default. Actual historical results and comparable timing measurements for the nine baseline methods still need their run records; the runner's profiling design does not establish that the reported benchmark was measured using it.
-
-| Field | Release documentation required |
-|---|---|
-| CPU, cores/threads, RAM, GPU | Actual hardware and accelerator use for each method |
-| Operating system, Python, library versions | Actual environment and pinned dependencies |
-| Repetitions and aggregation | Target/run scope, timing repetitions, mean/median and valid count |
-| Timing boundary | Whether preprocessing, training, prediction, loading and initialization are included |
-| Memory definition | Peak RSS, allocator-based or GPU memory; MB/MiB convention and sampling procedure |
-| Fairness | Same machine/input tasks where applicable; warm-up, threading and parallelism settings |
-| Profiling artifacts | Stage timing logs and method-level memory/time records |
-
-
+**Profiling in the supplied code:** `Supplementary_Analysis/Runtime_Memory_Analysis.py` measures wall-clock time using `time.perf_counter()` and samples process resident set size (RSS) using `psutil` at 20 ms intervals, including initial and final samples. New runtime outputs use MiB for peak RSS and separately report initial RSS and RSS increase. The driver supplies fold-preparation callbacks for profiling, excludes metric computation and output exports from measured execution time, and records run-level and stage-wise measurements. Short memory peaks may be missed by sampling. The historical benchmark summaries above retain their reported units and values; their original profiling logs are not included in this archive.
