@@ -10,8 +10,6 @@ PARTH is designed for settings in which a target software project has little or 
 
 *Project-Aware Reciprocal Transport Hypergraphs for Multi-Source Cross-Project Defect Prediction*, Dipender Singh and Sandeep Kumar. Repository: <https://github.com/dipenderiitr/PARTH-CPDP>.
 
-This repository accompanies the revised manuscript and point-by-point reviewer responses. It contains the PARTH implementation, nine baseline implementations, 24 benchmark datasets, controlled experiment scripts, statistical analysis procedures and detailed reported numerical results.
-
 **Reading and execution guide.** The reported results are preserved in this README. The reference-statistics workflow recomputes comparative statistics from the displayed target-level RQ1 scores. Fresh executions generate separate, seed-level results, predictions and execution metadata. The reference workflow verifies calculations on the supplied scores; it does not retrain the models or reconstruct historical run records.
 
 ### Navigation
