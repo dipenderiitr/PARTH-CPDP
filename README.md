@@ -10,8 +10,6 @@ PARTH is designed for settings in which a target software project has little or 
 
 *Project-Aware Reciprocal Transport Hypergraphs for Multi-Source Cross-Project Defect Prediction*, Dipender Singh and Sandeep Kumar. Repository: <https://github.com/dipenderiitr/PARTH-CPDP>.
 
-This repository accompanies the revised manuscript and point-by-point reviewer responses. It contains the PARTH implementation, nine baseline implementations, 24 benchmark datasets, controlled experiment scripts, statistical analysis procedures and detailed reported numerical results.
-
 **Execution guide.** Use `run_all.py` for new experiments and `run_all.py --reference-stats` for statistical analysis of the reported RQ1 target means. The README contains the reported numerical results; new executions produce separate run-level scores, predictions and execution metadata. The archived aggregate results do not include historical run-level records or an execution manifest identifying the original seed schedule and numerical mode.
 
 ### Navigation
@@ -37,8 +35,6 @@ This repository accompanies the revised manuscript and point-by-point reviewer r
 ## Replication workflow and configuration
 
 ### Repository organization
-
-The supplied repository contains the following resources. Place the companion `dataset_manifest.csv` in the repository root for dataset-dependent execution.
 
 ```text
 PARTH-CPDP/
@@ -88,41 +84,6 @@ python -m pip freeze > installed_versions.txt
 ### Dataset preparation
 
 The 24 benchmark CSV files are included under `Full Dataset-PARTH/`. No external dataset download is required. `Dataset_Utils.py` validates the project identifiers, instance counts and defect proportions and prepares the shared feature matrices.
-
-Save the companion [dataset_manifest.csv](dataset_manifest.csv) in the repository root. The manifest maps the original dataset filenames to the project identifiers in Table II, including `Wicket-1.3.0.a-1`. All paths are relative to `Full Dataset-PARTH/`. Use `--manifest dataset_manifest.csv` for dataset-dependent commands.
-
-<details>
-<summary>Dataset manifest contents (save as dataset_manifest.csv if needed)</summary>
-
-```csv
-family,project,path
-AEEEM,Equinox,AEEEM/equinox.csv
-AEEEM,Jdt,AEEEM/jdt.csv
-AEEEM,Lucene,AEEEM/lucene.csv
-AEEEM,Mylyn,AEEEM/mylyn.csv
-AEEEM,Pde,AEEEM/pde.csv
-JIRA,Activemq-5.0.0,JIRA/activemq-5.0.0.csv
-JIRA,Camel-2.10.0,JIRA/camel-2.10.0.csv
-JIRA,Derby-10.2.1.6,JIRA/derby-10.2.1.6.csv
-JIRA,Groovy-1_5_7,JIRA/groovy-1_5_7.csv
-JIRA,Hbase-0.94.0,JIRA/hbase-0.94.0.csv
-JIRA,Hive-0.10.0,JIRA/hive-0.10.0.csv
-JIRA,Jruby-1.1,JIRA/jruby-1.1.csv
-JIRA,Lucene-2.3.0,JIRA/lucene-2.3.0.csv
-JIRA,Wicket-1.3.0.a-1,JIRA/wicket-1.3.0-incubating-beta-1.csv
-Kamei,Bugzilla,Kamei/bugzilla.csv
-Kamei,Columba,Kamei/columba.csv
-Kamei,Postgres,Kamei/postgres.csv
-PROMISE,Ant-1.7,Promise/ant-1.7.csv
-PROMISE,Camel-1.6,Promise/camel-1.6.csv
-PROMISE,Jedit-4.3,Promise/jedit-4.3.csv
-PROMISE,Prop-2,Promise/prop-2.csv
-PROMISE,Velocity-1.6,Promise/velocity-1.6.csv
-PROMISE,Xalan-2.7,Promise/xalan-2.7.csv
-PROMISE,Xerces-1.4,Promise/xerces-1.4.csv
-```
-
-</details>
 
 The [dataset inventory](#dataset-file-integrity) provides the filenames and SHA-256 checksums. Metadata validation is enabled by default.
 
