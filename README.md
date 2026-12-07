@@ -762,7 +762,7 @@ Using the displayed RQ1 target means, the reference-statistics workflow reproduc
 | Across 720 runs | 0.10 | 0.14 | 0.10 | 
 | Mean of 24 within-project SDs | 0.02 | 0.03 | 0.03 |
 
-The reported pooled SDs are 0.1040/0.1415/0.0967; the mean within-project SDs are 0.0233/0.0324/0.0290. The `UNCERTAINTY` group computes variability from new PARTH runs. As discussed in Section VI and R2Q6, target tasks within a dataset family may share source projects.
+The reported pooled SDs are 0.1040/0.1415/0.0967; the mean within-project SDs are 0.0233/0.0324/0.0290. The `UNCERTAINTY` group computes variability from new PARTH runs. As discussed in Section VI, target tasks within a dataset family may share source projects.
 
 #### Dataset-family descriptive robustness (recomputed)
 
